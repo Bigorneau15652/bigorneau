@@ -92,3 +92,34 @@ test(`un caractere absent de la police est copie comme le point d'interrogation 
   const glyphs = fontFor(`regular`).shape(`a☃b`);
   assert.deepEqual(glyphs.map((g) => g.text), [`a`, `?`, `b`]);
 });
+
+test(`une espace que la police n'a pas est dessinee avec son espace ordinaire, sans etre signalee comme absente`, async () => {
+  const font = load(`TestSerif-Regular.ttf`);
+  assert.ok(font.cmap.has(0x20));
+  const lacking = [0xa0, 0x202f, 0x2009].filter((cp) => !font.cmap.has(cp));
+  assert.ok(lacking.length > 0, `la police de test a deja toutes ces espaces`);
+  for (const cp of lacking) assert.equal(font.hasChar(cp), true);
+  const space = font.width(` `);
+  const text = `a b`;
+  const glyphs = font.shape(text);
+  assert.deepEqual(glyphs.map((g) => g.text), [`a`, ` `, `b`]);
+  assert.equal(font.width(` `) === space || font.cmap.has(0xa0), true);
+  assert.equal(font.width(` `), font.cmap.has(0x202f) ? font.width(` `) : Math.round(space * 0.6));
+  // Un caractere ordinaire absent reste signale et dessine comme le point d'interrogation.
+  assert.equal(font.hasChar(0x4e2d), false);
+});
+
+test(`l'espace fine insecable n'est pas signalee comme absente quand la police de l'utilisateur n'en a pas`, async () => {
+  const { measureText, registerFontFamily, clearFontFamilies, userStyle } = await import(`../src/export/font-metrics`);
+  const font = load(`TestSerif-Regular.ttf`);
+  if (font.cmap.has(0x202f)) return;
+  registerFontFamily(`test-serif`, { regular: font });
+  try {
+    const measure = measureText(`Bonjour\u202F!`, 11, userStyle(`test-serif`, `regular`));
+    assert.deepEqual(measure.missing, []);
+    assert.ok(measure.width > measureText(`Bonjour!`, 11, userStyle(`test-serif`, `regular`)).width);
+    assert.deepEqual(measureText(`a\u4E2Db`, 11, userStyle(`test-serif`, `regular`)).missing, [0x4e2d]);
+  } finally {
+    clearFontFamilies();
+  }
+});

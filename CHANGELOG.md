@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.40.8
+
+Fixed: the export report could say "Characters missing from the font, printed as ? in the PDF: (U+202F)" with a font added by the user. The narrow no-break space (U+202F) that French typography puts before ; ! and ?, the no-break space (U+00A0), the thin space (U+2009) and the figure space (U+2007) are not in many fonts. When a font lacks one of them, the PDF now draws its ordinary space in its place, narrower for the narrow and thin spaces, and the report no longer mentions it. The text copied from the PDF keeps the real character. A character that is really missing (a Chinese character in a Latin font, for example) is still reported.
+
+Corrigé : le rapport d'export pouvait afficher « Caractères absents de la police, imprimés ? dans le PDF : (U+202F) » avec une police ajoutée par l'utilisateur. L'espace fine insécable (U+202F) que la typographie française place avant ; ! et ?, l'espace insécable (U+00A0), l'espace fine (U+2009) et l'espace tabulaire (U+2007) ne sont pas dans beaucoup de polices. Quand une police n'en a pas une, le PDF dessine maintenant son espace ordinaire à la place, plus étroite pour les espaces fines, et le rapport n'en parle plus. Le texte copié depuis le PDF garde le vrai caractère. Un caractère vraiment absent (un caractère chinois dans une police latine, par exemple) est toujours signalé.
+
 ## 0.40.7
 
 Fixed: a picture in the header could be cut when printing, because it started a few points from the top edge of the sheet, where a printer does not print. The header zone is now enlarged when a picture would start less than 7 mm from the top edge: the header moves down and the text of the page starts lower by the same amount, on every sheet (portrait, landscape, columns). The margins are never reduced, nothing changes for a header without a picture or with a small one, and a distance chosen in the header window is kept (only the room under the header is made).
