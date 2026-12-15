@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.40.8
+
+Fixed: a table written in Markdown, copied or cut from another note or from a .md file, was pasted into one column with the bars of the rows left in the cells. It is now read as a table: with the cursor in a cell, Ctrl + V (or the entry "Paste from a spreadsheet" of the right-click menu) puts its cells in the columns of the table from the cell of the cursor, without the bars of the rows and without the separator row (| --- | --- |); a bar protected by a backslash stays in its cell, a short row is completed, and the name line (Tableau : ...) and the style comment copied with the table are left out. The table grows if it lacks rows or columns, as for cells copied from a spreadsheet, which still work as before.
+
+Corrigé : un tableau écrit en Markdown, copié ou coupé dans une autre note ou dans un fichier .md, était collé dans une seule colonne avec les barres des lignes laissées dans les cellules. Il est maintenant lu comme un tableau : avec le curseur dans une cellule, Ctrl + V (ou l'entrée « Coller depuis un tableur » du clic droit) place ses cellules dans les colonnes du tableau à partir de la cellule du curseur, sans les barres des lignes et sans la ligne de séparation (| --- | --- |) ; une barre protégée par une barre oblique inverse reste dans sa cellule, une ligne courte est complétée, et la ligne du nom (Tableau : ...) et le commentaire de style copiés avec le tableau sont laissés de côté. Le tableau grandit s'il manque des lignes ou des colonnes, comme pour les cellules copiées d'un tableur, qui marchent toujours comme avant.
+
 ## 0.40.7
 
 Fixed: a picture in the header could be cut when printing, because it started a few points from the top edge of the sheet, where a printer does not print. The header zone is now enlarged when a picture would start less than 7 mm from the top edge: the header moves down and the text of the page starts lower by the same amount, on every sheet (portrait, landscape, columns). The margins are never reduced, nothing changes for a header without a picture or with a small one, and a distance chosen in the header window is kept (only the room under the header is made).

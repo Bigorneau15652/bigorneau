@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fillTable, looksLikeSpreadsheet, markdownCell, parseSpreadsheet, pasteIntoTable } from "../src/table-paste";
+import { fillTable, looksLikeSpreadsheet, markdownCell, parseMarkdownTable, parseSpreadsheet, pasteIntoTable } from "../src/table-paste";
 import { findTable } from "../src/table-edit";
 import { tableMenu } from "../src/table-menu";
 
@@ -93,4 +93,41 @@ test(`l'entree du menu colle le presse-papiers dans le tableau, depuis la cellul
   const done = entry.paste!(NOTE, `1\n2`)!;
   assert.equal(done.text.includes(`| Chauffage | 1 | 60 % |`), true);
   assert.equal(done.text.includes(`| Éclairage | 2 | 8 % |`), true);
+});
+
+const MD = `| Site | Matériel | Remarque |\n| --- | :-: | --: |\n| Saint-Charles | Centrale de mesure DIRIS A40 | Passerelle de communication |\n| Béziers Du Guesclin | ? | Passerelle de communication + compteurs ? |\n`;
+
+test(`un tableau Markdown copie est lu en cellules, sans les barres et sans la ligne de separation`, () => {
+  assert.deepEqual(parseMarkdownTable(MD), [
+    [`Site`, `Matériel`, `Remarque`],
+    [`Saint-Charles`, `Centrale de mesure DIRIS A40`, `Passerelle de communication`],
+    [`Béziers Du Guesclin`, `?`, `Passerelle de communication + compteurs ?`],
+  ]);
+  // Without the bars at the ends, and a bar protected by a backslash stays in its cell.
+  assert.deepEqual(parseMarkdownTable(`a | b\n--- | ---\nc \\| d | e`), [[`a`, `b`], [`c \\| d`, `e`]]);
+  // A short line is completed; a single whole row is a table, a sentence with a bar is not.
+  assert.deepEqual(parseMarkdownTable(`| a | b | c |\n| d |`), [[`a`, `b`, `c`], [`d`, ``, ``]]);
+  assert.deepEqual(parseMarkdownTable(`| a | b |`), [[`a`, `b`]]);
+  assert.equal(parseMarkdownTable(`Choisir A | B dans le menu`), null);
+  assert.equal(parseMarkdownTable(`du texte\nsans barre`), null);
+  assert.equal(parseMarkdownTable(`a\tb\n| c | d |`), null);
+  assert.equal(parseMarkdownTable(`| --- | --- |`), null);
+  // The name and the style line copied with the table are left out.
+  assert.deepEqual(parseMarkdownTable(`Tableau : Postes\n%% mmw-table {\"header\":true} %%\n| a | b |\n| - | - |\n| c | d |`), [[`a`, `b`], [`c`, `d`]]);
+});
+
+test(`un tableau Markdown colle remplit les colonnes du tableau a partir de la cellule visee`, () => {
+  assert.ok(looksLikeSpreadsheet(MD));
+  const offset = NOTE.indexOf(`Chauffage`);
+  const done = pasteIntoTable(NOTE, offset, { row: 0, col: 0 }, MD);
+  assert.ok(done);
+  const table = findTable(done!.text, offset);
+  assert.ok(table);
+  assert.deepEqual(table!.rows[0], [`Site`, `Matériel`, `Remarque`]);
+  assert.deepEqual(table!.rows[1], [`Saint-Charles`, `Centrale de mesure DIRIS A40`, `Passerelle de communication`]);
+  assert.equal(table!.rows.length, 3);
+  assert.ok(!done!.text.includes(`| --- |`.replace(`---`, `----`)));
+  assert.ok(/Markdown|Tableau/.test(done!.message));
+  // A table copied from a spreadsheet still works.
+  assert.ok(pasteIntoTable(NOTE, offset, { row: 1, col: 0 }, `x\ty\nz\tw`));
 });
