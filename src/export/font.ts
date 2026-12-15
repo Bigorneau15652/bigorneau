@@ -12,6 +12,15 @@ export interface ShapedGlyph {
   text: string;
 }
 
+// Spaces that many fonts lack: when a font has no glyph for one of them, its ordinary space is drawn in its place, with this
+// share of the width of the ordinary space (a no-break space is as wide as a space, a narrow no-break space is narrower).
+const SPACE_LIKE: ReadonlyMap<number, number> = new Map([
+  [0x00a0, 1],
+  [0x2007, 1],
+  [0x2009, 0.5],
+  [0x202f, 0.6]
+]);
+
 // Units of work allowed for the reading of one table of a font (see OpenTypeFont.spend). An ordinary font needs well below one million.
 const MAX_FONT_WORK = 4_000_000;
 
@@ -514,8 +523,9 @@ export class OpenTypeFont {
 
   // ------------------------------------------------------------------ mise en forme
 
+  // True when the font can draw the character: with a glyph of its own, or, for a space that it lacks, with its ordinary space.
   hasChar(cp: number): boolean {
-    return this.cmap.has(cp);
+    return this.cmap.has(cp) || (SPACE_LIKE.has(cp) && this.cmap.has(0x20));
   }
 
   advance(gid: number): number {
@@ -528,15 +538,22 @@ export class OpenTypeFont {
   shape(text: string, fallback = 0x3f): ShapedGlyph[] {
     const cached = this.cache.get(text);
     if (cached) return cached;
-    let glyphs: { gid: number; text: string }[] = [];
+    let glyphs: { gid: number; text: string; scale?: number }[] = [];
     for (const ch of text) {
       const cp = ch.codePointAt(0)!;
+      // A space that the font lacks is drawn as its ordinary space, narrower for a narrow space; the PDF text keeps the real character.
+      const share = this.cmap.has(cp) ? undefined : SPACE_LIKE.get(cp);
+      const space = share === undefined ? undefined : this.cmap.get(0x20);
+      if (space !== undefined) {
+        glyphs.push({ gid: space, text: ch, scale: share });
+        continue;
+      }
       const gid = this.cmap.get(cp) ?? this.cmap.get(fallback) ?? 0;
       // A character missing from the font is drawn as the fallback glyph and copied as that character (not as the missing one).
       glyphs.push({ gid, text: this.cmap.has(cp) ? ch : String.fromCodePoint(fallback) });
     }
     if (this.ligatures.size > 0) {
-      const out: { gid: number; text: string }[] = [];
+      const out: { gid: number; text: string; scale?: number }[] = [];
       for (let i = 0; i < glyphs.length; i++) {
         const rules = this.ligatures.get(glyphs[i].gid);
         let done = false;
@@ -562,7 +579,7 @@ export class OpenTypeFont {
       glyphs = out;
     }
     const shaped: ShapedGlyph[] = glyphs.map((g, i) => {
-      let advance = this.advance(g.gid);
+      let advance = g.scale === undefined ? this.advance(g.gid) : Math.round(this.advance(g.gid) * g.scale);
       const next = glyphs[i + 1];
       if (next) advance += this.kerning(g.gid, next.gid);
       return { gid: g.gid, advance, text: g.text };
