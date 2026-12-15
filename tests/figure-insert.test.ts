@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { addedDrawing, captionRange, cleanFigureName, drawingEmbeds, figureLines, figureMarkup, isolateFigure, nameDrawing, parseFigureLine, tableCaptionLines } from "../src/figure-insert";
 import { composeNote } from "../src/export/compose";
 import { DEFAULT_PAGE_STYLE } from "../src/export/typeset";
-import { imageCandidates, isExcalidrawTarget, isImageTarget } from "../src/export/image";
+import { imageCandidates, isExcalidrawTarget, isImageTarget, isSketchnoteTarget } from "../src/export/image";
+import { buildExportDoc } from "../src/export/doc-tree";
+import { warningLines } from "../src/export-report";
 import { warningLines } from "../src/export-report";
 
 test(`le nom d'une figure s'ecrit apres la barre verticale, nettoye de ce qui casserait le lien`, () => {
@@ -112,4 +114,20 @@ test(`une image collee sans nom est reperee apres le collage`, async () => {
   assert.equal(addedPicture(before, before + `![[doc.pdf]]\n`), null);
   assert.deepEqual(nameDrawing(added, `Ma capture`).insert, `![[Pasted image 20261010111529.png|Ma capture]]`);
   assert.equal(pastedImageName(new Date(2026, 9, 10, 11, 15, 29)), `Pasted image 20261010111529`);
+});
+
+test(`une sketchnote est une figure imprimee par son image ecrite a cote de la page`, () => {
+  assert.ok(isSketchnoteTarget(`Page.sketchnote`) && !isSketchnoteTarget(`Page.sketchnote.svg`) && !isSketchnoteTarget(`plan.png`));
+  assert.ok(isImageTarget(`Page.sketchnote`));
+  assert.deepEqual(imageCandidates(`Page.sketchnote`), [`Page.sketchnote.svg`, `Page.sketchnote.png`]);
+  assert.deepEqual(imageCandidates(`Page.sketchnote.svg`), [`Page.sketchnote.svg`]);
+  const doc = buildExportDoc(`![[Page.sketchnote|Mon dessin]]\n\n![[plan.png|Un plan]]\n`, `N.md`);
+  assert.deepEqual(doc.blocks.map((b) => b.type), [`figure`, `figure`]);
+  assert.equal(doc.blocks[0].type === `figure` ? doc.blocks[0].caption : ``, `Mon dessin`);
+});
+
+test(`une sketchnote sans image est signalee avec ce qu'il faut faire`, () => {
+  const lines = warningLines([`image:Page.sketchnote`, `image:plan.png`]);
+  assert.ok(lines[0].includes(`Sketchnote sans image`) && lines[0].includes(`Page.sketchnote`));
+  assert.ok(lines[1].includes(`Image introuvable`));
 });

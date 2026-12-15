@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.41.0
+
+Added: the sketchnotes of the Sketchnote plugin can be put in a note and printed like an Excalidraw drawing. A sketchnote is written as a figure, `![[page.sketchnote|Name of the sketchnote]]` (the name becomes its caption, "Figure N : ..."), and it is printed in the preview, the PDF, the printing and the HTML page by its picture `page.sketchnote.svg` (or `page.sketchnote.png`), which the Sketchnote plugin writes next to the page (from its version 1.2.0) or which you export there. The insert-image button lists the sketchnotes of the vault with the images and the Excalidraw drawings. A sketchnote that has no picture yet is reported in the export report, with what to do.
+
+Ajouté : les sketchnotes du plugin Sketchnote peuvent être placées dans une note et imprimées comme un dessin Excalidraw. Une sketchnote s'écrit comme une figure, `![[page.sketchnote|Nom de la sketchnote]]` (le nom devient sa légende, « Figure N : ... »), et elle est imprimée dans l'aperçu, le PDF, l'impression et la page HTML par son image `page.sketchnote.svg` (ou `page.sketchnote.png`), que le plugin Sketchnote écrit à côté de la page (à partir de sa version 1.2.0) ou que vous exportez là. Le bouton d'insertion d'image liste les sketchnotes du coffre avec les images et les dessins Excalidraw. Une sketchnote qui n'a pas encore d'image est signalée dans le compte rendu d'export, avec ce qu'il faut faire.
+
 ## 0.40.9
 
 Fixed: the export report could say "Characters missing from the font, printed as ? in the PDF: (U+202F)" with a font added by the user. The narrow no-break space (U+202F) that French typography puts before ; ! and ?, the no-break space (U+00A0), the thin space (U+2009) and the figure space (U+2007) are not in many fonts. When a font lacks one of them, the PDF now draws its ordinary space in its place, narrower for the narrow and thin spaces, and the report no longer mentions it. The text copied from the PDF keeps the real character. A character that is really missing (a Chinese character in a Latin font, for example) is still reported.
