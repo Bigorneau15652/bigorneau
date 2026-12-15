@@ -251,6 +251,7 @@ const PAIRS: [string, string][] = [
   [`Coller depuis un tableur`, `Paste from a spreadsheet`],
   [`Tableau : coller depuis un tableur`, `Table: paste from a spreadsheet`],
   [`Le presse-papiers ne contient pas de cellules de tableur.`, `The clipboard holds no spreadsheet cells.`],
+  [`Tableau Markdown : {0} ligne(s) et {1} colonne(s) collée(s).`, `Markdown table: {0} row(s) and {1} column(s) pasted.`],
   [`Tableur : {0} ligne(s) et {1} colonne(s) collée(s).`, `Spreadsheet: {0} row(s) and {1} column(s) pasted.`],
   [`Lignes ajoutées : {0}. Colonnes ajoutées : {1}.`, `Rows added: {0}. Columns added: {1}.`],
   [`Le presse-papiers ne contient pas de titres Markdown à coller ici (ou le niveau 6 serait dépassé).`, `The clipboard holds no Markdown headings to paste here (or level 6 would be exceeded).`],

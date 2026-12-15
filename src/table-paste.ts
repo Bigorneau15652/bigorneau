@@ -3,7 +3,7 @@
 // cellules a partir de la cellule visee. Le tableau grandit si besoin, sans rien couper. Ce module ne depend pas d'Obsidian : il se
 // teste avec node --test.
 import { t } from "./i18n";
-import { findTable, replaceTable, TableData } from "./table-edit";
+import { findTable, replaceTable, splitCells, TableData } from "./table-edit";
 
 // Cellules lues dans le texte du presse-papiers : une liste de lignes, toutes de meme largeur. Renvoie null s'il n'y a aucune cellule.
 // Une cellule entre guillemets (celle qui contient une tabulation, un retour a la ligne ou un guillemet) est lue en entier, ses
@@ -72,6 +72,43 @@ export function parseSpreadsheet(plain: string): string[][] | null {
   });
 }
 
+// Ligne de separation d'un tableau Markdown (| --- | :---: |) : ses cellules ne contiennent que des tirets et des deux-points.
+const SEPARATOR_CELL_RE = /^:?-+:?$/;
+
+// A table written in Markdown (copied from a note in the source mode, or from a .md file) read as cells: one list per row, all of the
+// same width, the separator row (| --- | --- |) removed, the cells without the bars of the rows. A bar protected by a backslash stays
+// inside its cell. Null when the text does not look like a Markdown table: a tab (the text then comes from a spreadsheet), a line without
+// bar, a single cell, or a single line that does not start and end with a bar.
+export function parseMarkdownTable(plain: string): string[][] | null {
+  if (plain.includes(`\t`)) return null;
+  const lines = plain
+    .replace(/\r\n?/g, `\n`)
+    .split(`\n`)
+    .map((l) => l.trim())
+    // The comment line of the style of a table (%% mmw-table {...} %%) and the line of its name (Tableau : ...) are not cells.
+    .filter((l) => l !== `` && !/^%%.*%%$/.test(l) && !/^(Tableau|Table)[ \u00a0]*:/i.test(l));
+  if (lines.length === 0) return null;
+  const hasBar = (l: string): boolean => /(^|[^\\])\|/.test(l);
+  if (!lines.every(hasBar)) return null;
+  const framed = (l: string): boolean => l.startsWith(`|`) && l.endsWith(`|`);
+  // A single line must be a whole row, with its bars at both ends: otherwise it is a sentence that holds a bar.
+  if (lines.length === 1 && !framed(lines[0])) return null;
+  const rows: string[][] = [];
+  for (const line of lines) {
+    const cells = splitCells(line);
+    if (cells.length > 0 && cells.every((c) => SEPARATOR_CELL_RE.test(c))) continue;
+    rows.push(cells);
+  }
+  if (rows.length === 0) return null;
+  const width = Math.max(...rows.map((r) => r.length));
+  if (width < 2) return null;
+  return rows.map((r) => {
+    const padded = [...r];
+    while (padded.length < width) padded.push(``);
+    return padded;
+  });
+}
+
 // Texte d'une cellule du tableur ecrit pour une cellule de tableau Markdown : espaces des bords retires, barre protegee, retour a la
 // ligne remplace par la balise <br>.
 export function markdownCell(raw: string): string {
@@ -85,6 +122,7 @@ export function markdownCell(raw: string): string {
 // Vrai si le presse-papiers ressemble a des cellules de tableur : au moins deux cellules, c'est-a-dire une tabulation entre deux
 // valeurs ou plusieurs lignes issues d'un tableau HTML.
 export function looksLikeSpreadsheet(plain: string, html = ``): boolean {
+  if (parseMarkdownTable(plain)) return true;
   const cells = parseSpreadsheet(plain);
   if (!cells) return false;
   const many = cells.length > 1 || cells[0].length > 1;
@@ -133,8 +171,8 @@ export interface TablePaste {
 }
 
 // Message affiche apres un collage : les dimensions collees, puis l'agrandissement du tableau s'il a eu lieu.
-export function pasteMessage(r: Pick<PasteResult, `rows` | `cols` | `rowsAdded` | `colsAdded`>): string {
-  const base = t(`Tableur : {0} ligne(s) et {1} colonne(s) collée(s).`, String(r.rows), String(r.cols));
+export function pasteMessage(r: Pick<PasteResult, `rows` | `cols` | `rowsAdded` | `colsAdded`>, markdown = false): string {
+  const base = markdown ? t(`Tableau Markdown : {0} ligne(s) et {1} colonne(s) collée(s).`, String(r.rows), String(r.cols)) : t(`Tableur : {0} ligne(s) et {1} colonne(s) collée(s).`, String(r.rows), String(r.cols));
   if (r.rowsAdded === 0 && r.colsAdded === 0) return base;
   return `${base} ${t(`Lignes ajoutées : {0}. Colonnes ajoutées : {1}.`, String(r.rowsAdded), String(r.colsAdded))}`;
 }
@@ -142,10 +180,12 @@ export function pasteMessage(r: Pick<PasteResult, `rows` | `cols` | `rowsAdded` 
 // Nouveau texte de la note quand les cellules du tableur sont collees dans le tableau qui contient le decalage donne, a partir de la
 // cellule (row, col). Renvoie null hors tableau ou sans cellule.
 export function pasteIntoTable(text: string, offset: number, target: { row: number; col: number }, plain: string): TablePaste | null {
-  const cells = parseSpreadsheet(plain);
+  // A table copied in Markdown is read before the text of a spreadsheet: its cells are between bars, not between tabs.
+  const markdown = parseMarkdownTable(plain);
+  const cells = markdown ?? parseSpreadsheet(plain);
   if (!cells) return null;
   const found = findTable(text, offset);
   if (!found) return null;
   const result = fillTable({ rows: found.rows, align: found.align }, target.row, target.col, cells);
-  return { text: replaceTable(text, found, result.data), message: pasteMessage(result) };
+  return { text: replaceTable(text, found, result.data), message: pasteMessage(result, markdown !== null) };
 }
