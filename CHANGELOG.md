@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.42.0
+
+Added: a Sketchnote button in the panel (movable and hideable like the others, offered only when the Sketchnote plugin is enabled). It runs the command Create a sketchnote in the note of Sketchnote version 1.2.0 or later: a window asks a name, the page is created in the folder of the pages of Sketchnote, its link is written alone on its line at the cursor of the note (`![[page.sketchnote|Name]]`) and the page opens in a pane on the right of the note. The export (PDF, HTML, print) prints the sketchnote with the picture that Sketchnote writes beside the page at each save. Bigorneau still never reads the .sketchnote file itself.
+
+Ajouté : un bouton Sketchnote dans le panneau (déplaçable et masquable comme les autres, proposé seulement quand le plugin Sketchnote est activé). Il lance la commande Créer un sketchnote dans la note de Sketchnote, version 1.2.0 ou plus : une fenêtre demande un nom, la page est créée dans le dossier des pages de Sketchnote, son lien est écrit seul sur sa ligne à l'endroit du curseur de la note (`![[page.sketchnote|Nom]]`) et la page s'ouvre dans un volet à droite de la note. L'export (PDF, HTML, impression) imprime le sketchnote avec l'image que Sketchnote écrit à côté de la page à chaque enregistrement. Bigorneau ne lit toujours jamais le fichier .sketchnote lui-même.
+
 ## 0.41.0
 
 Added: the sketchnotes of the Sketchnote plugin can be put in a note and printed like an Excalidraw drawing. A sketchnote is written as a figure, `![[page.sketchnote|Name of the sketchnote]]` (the name becomes its caption, "Figure N : ..."), and it is printed in the preview, the PDF, the printing and the HTML page by its picture `page.sketchnote.svg` (or `page.sketchnote.png`), which the Sketchnote plugin writes next to the page (from its version 1.2.0) or which you export there. The insert-image button lists the sketchnotes of the vault with the images and the Excalidraw drawings. A sketchnote that has no picture yet is reported in the export report, with what to do.

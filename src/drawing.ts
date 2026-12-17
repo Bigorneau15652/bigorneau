@@ -2,7 +2,7 @@
 // d'image place dans la note une image ou un dessin du coffre. Dans les deux cas, le nom demande est ecrit dans le lien
 // (![[dessin.excalidraw|Nom]]) : c'est la legende « Figure N : Nom » de l'export. Sans nom, la figure n'a ni legende ni numero.
 import { App, Editor, Modal, Notice, Setting } from "obsidian";
-import { addedDrawing, addedPicture, figureMarkup, isolateFigure, nameDrawing } from "./figure-insert";
+import { addedDrawing, addedPicture, figureMarkup, isolateFigure, nameDrawing, pluginCommandId } from "./figure-insert";
 import { t } from "./i18n";
 import { ImagePicker } from "./image-picker";
 import { insertBlock } from "./table-edit";
@@ -27,6 +27,35 @@ export function excalidrawCreateCommand(app: App): string | null {
   const all = Object.keys(internals(app).commands?.commands ?? {});
   const ids = all.filter((id) => id.startsWith(`${EXCALIDRAW_PLUGIN}:`) && /autocreate-and-embed/.test(id)).sort((a, b) => a.length - b.length);
   return ids[0] ?? null;
+}
+
+const SKETCHNOTE_PLUGIN = `sketchnote`;
+// Commande du plugin Sketchnote (version 1.2.0 ou plus) qui demande un nom, cree la page, ecrit son lien dans la note et ouvre la page a droite : son identifiant est
+// une convention entre les deux plugins.
+const SKETCHNOTE_COMMAND = `create-and-embed`;
+
+export function sketchnoteInstalled(app: App): boolean {
+  return internals(app).plugins?.enabledPlugins?.has(SKETCHNOTE_PLUGIN) === true;
+}
+
+// Commande de creation de Sketchnote, ou null quand le plugin est absent ou trop ancien pour l'avoir.
+export function sketchnoteCreateCommand(app: App): string | null {
+  return pluginCommandId(Object.keys(internals(app).commands?.commands ?? {}), SKETCHNOTE_PLUGIN, SKETCHNOTE_COMMAND);
+}
+
+// Bouton Sketchnote : fait creer la page par le plugin Sketchnote, qui l'insere dans la note (![[page.sketchnote|Nom]]) et l'ouvre a droite de la note. Bigorneau ne
+// lit jamais le fichier de la page : l'export imprime l'image que Sketchnote ecrit a cote.
+export function drawSketchnote(app: App): void {
+  if (!sketchnoteInstalled(app)) {
+    new Notice(t(`Le plugin Sketchnote n'est pas installé ou pas activé.`), 8000);
+    return;
+  }
+  const command = sketchnoteCreateCommand(app);
+  if (!command) {
+    new Notice(t(`Sketchnote est installé, mais trop ancien pour créer une page depuis une note : mettez-le à jour (version 1.2.0 ou plus).`), 8000);
+    return;
+  }
+  internals(app).commands?.executeCommandById?.(command);
 }
 
 // Demande le nom d'une figure ; `null` si on annule, chaine vide si la figure reste sans nom.

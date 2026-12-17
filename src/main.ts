@@ -21,7 +21,7 @@ import { CHARTS_SCRIPT } from "./script-charts";
 import { runCalloutEditor } from "./callout-command";
 import { FORMULAS_SCRIPT } from "./script-formulas";
 import { ICON_FOOTNOTE, ICON_LOREM, registerCustomIcons } from "./custom-icons";
-import { drawFigure, excalidrawInstalled, insertNamedImage, nameAfterPaste } from "./drawing";
+import { drawFigure, drawSketchnote, excalidrawInstalled, insertNamedImage, nameAfterPaste, sketchnoteInstalled } from "./drawing";
 import { LoremModal } from "./lorem-dialog";
 import { createPageScript } from "./script-page";
 import { ScriptManager } from "./scripts";
@@ -394,6 +394,15 @@ export default class MindmapWritingPlugin extends Plugin {
       // Without the Excalidraw plugin, neither the button nor the command is offered.
       available: () => excalidrawInstalled(this.app),
       run: ({ editor }) => drawFigure(this.app, editor as Editor),
+    });
+    this.addFunction({
+      id: `sketchnote`,
+      name: () => t(`Sketchnote`),
+      icons: [`notebook-pen`, `pencil-line`, `pen-tool`],
+      needsEditor: true,
+      // Without the Sketchnote plugin, neither the button nor the command is offered.
+      available: () => sketchnoteInstalled(this.app),
+      run: () => drawSketchnote(this.app),
     });
     this.addFunction({
       id: `insert-figure`,
