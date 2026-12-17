@@ -1,5 +1,6 @@
 // Choix d'une image ou d'un dessin parmi tous ceux du coffre : recherche par nom, vignettes. Un dessin Excalidraw est montre par son
-// export image (.excalidraw.svg ou .excalidraw.png), que le plugin Excalidraw ecrit a cote du dessin quand son export automatique est actif.
+// export image (.excalidraw.svg ou .excalidraw.png), que le plugin Excalidraw ecrit a cote du dessin quand son export automatique est actif ;
+// une sketchnote par son image (.sketchnote.svg ou .sketchnote.png), que le plugin Sketchnote ecrit a cote de la page.
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import { pastedImageName } from "./figure-insert";
 import { imageCandidates } from "./export/image";
@@ -65,12 +66,16 @@ export class ImagePicker extends Modal {
   private items(): { target: string; file: TFile }[] {
     const out: { target: string; file: TFile }[] = [];
     for (const f of this.app.vault.getFiles()) {
-      if (/\.excalidraw\.(svg|png)$/i.test(f.name)) continue;
+      if (/\.(excalidraw|sketchnote)\.(svg|png)$/i.test(f.name)) continue;
       if (IMAGE_EXT.test(f.name)) out.push({ target: f.name, file: f });
       else if (/\.excalidraw\.md$/i.test(f.name)) {
         const target = f.name.replace(/\.md$/i, ``);
         const rendered = imageFile(this.app, target);
         if (rendered) out.push({ target, file: rendered });
+      } else if (/\.sketchnote$/i.test(f.name)) {
+        // A sketchnote is shown by the picture that the Sketchnote plugin writes next to its page.
+        const rendered = imageFile(this.app, f.name);
+        if (rendered) out.push({ target: f.name, file: rendered });
       }
     }
     return out.sort((a, b) => a.target.localeCompare(b.target));

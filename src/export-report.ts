@@ -1,5 +1,5 @@
 // Messages du compte rendu d'export, d'apres les signalements de la composition. Ce module ne depend pas d'Obsidian.
-import { isExcalidrawTarget } from "./export/image";
+import { isExcalidrawTarget, isSketchnoteTarget } from "./export/image";
 import { t } from "./i18n";
 
 export interface ReportOptions {
@@ -16,6 +16,7 @@ export function warningLines(warnings: string[], opts: ReportOptions = { formula
     else if (w.startsWith(`image:`)) {
       const target = w.slice(6);
       if (isExcalidrawTarget(target)) out.push(t(`Dessin Excalidraw sans image : {0}. Excalidraw n'a pas pu la fournir à Bigorneau. Dans les réglages d'Excalidraw, activez l'export automatique en SVG ou en PNG, puis ouvrez et refermez le dessin.`, target));
+      else if (isSketchnoteTarget(target)) out.push(t(`Sketchnote sans image : {0}. Ouvrez la sketchnote avec le plugin Sketchnote puis enregistrez-la : le plugin écrit son image (page.sketchnote.svg) à côté de la page. Sinon, exportez-la en SVG dans le même dossier.`, target));
       else out.push(t(`Image introuvable ou illisible : {0}. La raison est notée dans le diagnostic.`, target));
     }
     else if (w.startsWith(`webimage:`)) out.push(t(`Image du web non téléchargée, remplacée par son adresse : {0}`, w.slice(9)));
