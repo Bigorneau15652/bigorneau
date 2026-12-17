@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addedDrawing, captionRange, cleanFigureName, drawingEmbeds, figureLines, figureMarkup, isolateFigure, nameDrawing, parseFigureLine, tableCaptionLines } from "../src/figure-insert";
+import { addedDrawing, captionRange, cleanFigureName, drawingEmbeds, figureLines, figureMarkup, isolateFigure, nameDrawing, parseFigureLine, pluginCommandId, tableCaptionLines } from "../src/figure-insert";
 import { composeNote } from "../src/export/compose";
 import { DEFAULT_PAGE_STYLE } from "../src/export/typeset";
 import { imageCandidates, isExcalidrawTarget, isImageTarget, isSketchnoteTarget } from "../src/export/image";
@@ -130,4 +130,12 @@ test(`une sketchnote sans image est signalee avec ce qu'il faut faire`, () => {
   const lines = warningLines([`image:Page.sketchnote`, `image:plan.png`]);
   assert.ok(lines[0].includes(`Sketchnote sans image`) && lines[0].includes(`Page.sketchnote`));
   assert.ok(lines[1].includes(`Image introuvable`));
+});
+
+test(`la commande d'un autre plugin n'est appelee que si elle existe`, () => {
+  const ids = [`sketchnote:create-sketchnote`, `sketchnote:create-and-embed`, `obsidian-excalidraw-plugin:autocreate-and-embed`];
+  assert.equal(pluginCommandId(ids, `sketchnote`, `create-and-embed`), `sketchnote:create-and-embed`);
+  assert.equal(pluginCommandId(ids.slice(0, 1), `sketchnote`, `create-and-embed`), null);
+  assert.equal(pluginCommandId([], `sketchnote`, `create-and-embed`), null);
+  assert.equal(pluginCommandId(ids, `autre`, `create-and-embed`), null);
 });

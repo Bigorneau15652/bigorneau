@@ -31,6 +31,13 @@ export function drawingEmbeds(text: string): DrawingEmbed[] {
   return out;
 }
 
+// Identifiant de la commande `command` du plugin `pluginId` s'il fait partie des commandes connues (`ids`), sinon null : sert a appeler la commande d'un autre plugin
+// sans jamais deviner son nom.
+export function pluginCommandId(ids: string[], pluginId: string, command: string): string | null {
+  const id = `${pluginId}:${command}`;
+  return ids.includes(id) ? id : null;
+}
+
 // Dessin ajoute entre deux etats du texte (celui que le plugin Excalidraw vient d'inserer), ou null.
 export function addedDrawing(before: string, after: string): DrawingEmbed | null {
   const seen = new Map<string, number>();
