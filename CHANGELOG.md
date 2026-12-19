@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.43.0
+
+Added: pictures and tables written inside a callout (`> ![[photo.png|Caption]]`, `> | a | b |` lines) are now drawn inside the box in the PDF, the preview, the printing and the HTML page, instead of being printed as text. The picture fits the narrower column of the box, a picture or a table with a caption keeps its figure or table number and its place in the lists, and neither floats out of the box. The pictures of a callout are loaded like the others. A media or a display formula inside a callout is still printed as text and reported.
+
+Ajouté : les images et les tableaux écrits dans un callout (lignes `> ![[photo.png|Légende]]`, `> | a | b |`) sont maintenant dessinés dans le cadre, dans le PDF, l'aperçu, l'impression et la page HTML, au lieu d'être imprimés comme du texte. L'image s'ajuste à la colonne plus étroite du cadre, une image ou un tableau avec légende garde son numéro de figure ou de tableau et sa place dans les listes, et aucun ne flotte hors du cadre. Les images d'un callout sont chargées comme les autres. Un média ou une formule en bloc dans un callout est toujours imprimé comme du texte et signalé.
+
 ## 0.42.0
 
 Added: a Sketchnote button in the panel (movable and hideable like the others, offered only when the Sketchnote plugin is enabled). It runs the command Create a sketchnote in the note of Sketchnote version 1.2.0 or later: a window asks a name, the page is created in the folder of the pages of Sketchnote, its link is written alone on its line at the cursor of the note (`![[page.sketchnote|Name]]`) and the page opens in a pane on the right of the note. The export (PDF, HTML, print) prints the sketchnote with the picture that Sketchnote writes beside the page at each save. Bigorneau still never reads the .sketchnote file itself.

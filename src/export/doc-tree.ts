@@ -258,20 +258,17 @@ function indentWidth(s: string): number {
   return w;
 }
 
-// Content of a callout: the blocks that cannot be printed inside a box become text (a picture its caption or its file name, a table one
-// line per row, a display formula an inline one); the kinds of what was changed are added to `degraded`.
+// Content of a callout: pictures and tables stay in the box; the blocks that cannot be printed inside it become text (a media its caption
+// or its file name, a display formula an inline one); the kinds of what was changed are added to `degraded`.
 function boxContent(list: DocBlock[], degraded: string[]): DocBlock[] {
   const note = (kind: string): void => {
     if (!degraded.includes(kind)) degraded.push(kind);
   };
   const out: DocBlock[] = [];
   for (const b of list) {
-    if (b.type === `figure` || b.type === `media`) {
+    if (b.type === `media`) {
       note(b.type);
       out.push({ type: `paragraph`, text: b.caption.trim() !== `` ? b.caption : b.target });
-    } else if (b.type === `table`) {
-      note(`table`);
-      for (const row of b.rows) out.push({ type: `paragraph`, text: row.join(` | `) });
     } else if (b.type === `math`) {
       note(`math`);
       out.push({ type: `paragraph`, text: `$${b.tex}$` });
