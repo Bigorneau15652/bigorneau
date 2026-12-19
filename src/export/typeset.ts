@@ -894,7 +894,8 @@ class Typesetter {
     if (block.length === 0) return;
     if (anchorId !== undefined) block[0].anchor = `b:${anchorId}`;
     const lead = this.setup.leading;
-    if (floatable && this.style.floats === `float`) {
+    // A block inside a callout is written in place: a floating one would leave the box.
+    if (floatable && this.style.floats === `float` && this.boxDepth === 0) {
       const gap = lead * 0.9;
       const height = block.reduce((a, r) => a + r.height, 0) + gap;
       this.push({ kind: `float`, text: ``, x: 0, width: this.textWidth, fontSize: this.setup.fontSize, height: 0, wordSpacing: 0, align: `left`, float: { rows: block, gap, height } });
@@ -923,7 +924,8 @@ class Typesetter {
       }
       if (image && asset && !isWebTarget(b.target)) {
         const bounds = figureBounds(this.setup);
-        const d = displaySize(asset.naturalWidth, asset.naturalHeight, b.width, bounds.maxWidth, bounds.maxHeight);
+        // Inside a callout the column is narrower than the page: the picture fits it.
+        const d = displaySize(asset.naturalWidth, asset.naturalHeight, b.width, Math.min(bounds.maxWidth, this.textWidth), bounds.maxHeight);
         this.push({ kind: `figure`, text: ``, x: (this.textWidth - d.width) / 2, width: d.width, fontSize: size, height: d.height, wordSpacing: 0, align: `left`, breakAfter: INF_PENALTY, image: { target: b.target, width: d.width, height: d.height } });
       } else {
         // Image introuvable, image du web (non telechargee) ou autre media : un repere a la place.
