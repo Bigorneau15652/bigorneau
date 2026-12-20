@@ -114,7 +114,38 @@ export interface ChartSpec {
   decimals: number | null;
   // Horizontal lines (vertical for horizontal bars) at a value or at the mean of the data, for the charts drawn on axes.
   lines: ChartLine[];
+  // Bounds and graduation step chosen for the axis of the values (the Y axis of a scatter chart, the rings of a radar chart), and for the X axis of a scatter chart.
+  axis: ChartAxis;
+  xAxis: ChartAxis;
   source?: ChartSource;
+}
+
+// What a person fixes on one axis: a minimum, a maximum and the distance between two graduations. Null: automatic.
+export interface ChartAxis {
+  min: number | null;
+  max: number | null;
+  step: number | null;
+}
+
+export function noAxis(): ChartAxis {
+  return { min: null, max: null, step: null };
+}
+
+// True when the person fixed something on this axis.
+export function axisIsSet(axis: ChartAxis): boolean {
+  return axis.min !== null || axis.max !== null || axis.step !== null;
+}
+
+// A number written for an axis (decimal comma or point): null when it is empty or not a number.
+export function readAxisNumber(text: string): number | null {
+  const n = parseNumber(text);
+  return n === null || Number.isNaN(n) ? null : n;
+}
+
+// An axis read from three texts (empty or unreadable texts are automatic); a step that is not positive is dropped.
+export function axisOf(min: string, max: string, step: string): ChartAxis {
+  const s = readAxisNumber(step);
+  return { min: readAxisNumber(min), max: readAxisNumber(max), step: s !== null && s > 0 ? s : null };
 }
 
 // A threshold line: at a fixed value, or at the mean of all the numbers of the chart. The label is optional.
@@ -175,6 +206,8 @@ export function defaultChart(): ChartSpec {
     unit: ``,
     decimals: null,
     lines: [],
+    axis: noAxis(),
+    xAxis: noAxis(),
   };
 }
 
@@ -272,7 +305,12 @@ export function parseChart(source: string): ChartSpec {
     } else if (key === `line`) {
       const line = parseLine(value);
       if (line && spec.lines.length < MAX_LINES) spec.lines.push(line);
-    }
+    } else if (key === `min`) spec.axis.min = readAxisNumber(value);
+    else if (key === `max`) spec.axis.max = readAxisNumber(value);
+    else if (key === `step`) spec.axis = axisOf(String(spec.axis.min ?? ``), String(spec.axis.max ?? ``), value);
+    else if (key === `x-min`) spec.xAxis.min = readAxisNumber(value);
+    else if (key === `x-max`) spec.xAxis.max = readAxisNumber(value);
+    else if (key === `x-step`) spec.xAxis = axisOf(String(spec.xAxis.min ?? ``), String(spec.xAxis.max ?? ``), value);
     else if (key === `source`) sourceLines.path = cleanText(value);
     else if (key === `sheet`) sourceLines.sheet = cleanText(value);
     else if (key === `range`) sourceLines.range = cleanText(value);
@@ -354,6 +392,8 @@ export function serializeChart(spec: ChartSpec): string {
   if (spec.unit.trim() !== ``) out.push(`unit: ${cleanText(spec.unit).slice(0, 12)}`);
   if (spec.decimals !== null) out.push(`decimals: ${Math.min(MAX_DECIMALS, Math.max(0, Math.round(spec.decimals)))}`);
   if (hasAxes(spec.type) || spec.type === `scatter`) for (const line of spec.lines.slice(0, MAX_LINES)) out.push(`line: ${lineText(line)}`);
+  if (hasAxes(spec.type) || spec.type === `scatter` || spec.type === `radar`) out.push(...axisLines(``, spec.axis));
+  if (spec.type === `scatter`) out.push(...axisLines(`x-`, spec.xAxis));
   if (spec.colors.some((c) => cleanColor(c) !== null)) out.push(`colors: ${spec.colors.map((c) => cleanColor(c) ?? ``).join(`, `)}`);
   if (spec.source) {
     out.push(`source: ${cleanText(spec.source.path)}`);
@@ -392,6 +432,15 @@ export function chartTarget(source: string): string {
 
 export function isChartTarget(target: string): boolean {
   return target.startsWith(CHART_TARGET_PREFIX);
+}
+
+// The lines `min:`, `max:` and `step:` of one axis (`x-min:`... for the X axis), only for what is fixed.
+function axisLines(prefix: string, axis: ChartAxis): string[] {
+  const out: string[] = [];
+  if (axis.min !== null) out.push(`${prefix}min: ${axis.min}`);
+  if (axis.max !== null) out.push(`${prefix}max: ${axis.max}`);
+  if (axis.step !== null && axis.step > 0) out.push(`${prefix}step: ${axis.step}`);
+  return out;
 }
 
 // A chart block found in a note: its lines (from the opening fence to the closing fence, 0-based) and the text between the fences.

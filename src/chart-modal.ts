@@ -2,7 +2,7 @@
 // is opened by the Charts module, which gives it the Obsidian module: this file imports Obsidian only for its types.
 import type { App } from "obsidian";
 import { renderChart } from "./chart/render";
-import { CHART_PALETTES, CHART_TYPES, ChartLine, ChartPalette, ChartSource, ChartSpec, ChartType, clampSize, cleanColor, cleanText, DEFAULT_HEIGHT, DEFAULT_WIDTH, hasAxes, isSliceChart, LEGEND_POSITIONS, LegendPosition, lineText, MAX_CATEGORIES, MAX_DECIMALS, MAX_HEIGHT, MAX_LINES, MAX_SERIES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, parseLine, parseNumber, parseTable, seriesColor, ValueMode, VALUE_MODES } from "./chart/spec";
+import { CHART_PALETTES, CHART_TYPES, ChartLine, ChartPalette, ChartSource, ChartSpec, ChartType, clampSize, cleanColor, cleanText, DEFAULT_HEIGHT, DEFAULT_WIDTH, hasAxes, isSliceChart, LEGEND_POSITIONS, LegendPosition, lineText, MAX_CATEGORIES, MAX_DECIMALS, MAX_HEIGHT, MAX_LINES, MAX_SERIES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, parseLine, parseNumber, parseTable, axisOf, seriesColor, ValueMode, VALUE_MODES } from "./chart/spec";
 import { readSpreadsheet, Sheet, SpreadsheetError, SPREADSHEET_EXT, tableOfSheet } from "./chart/spreadsheet";
 import { appendSvgDocument } from "./dom";
 import type { HelpLang } from "./help";
@@ -92,6 +92,13 @@ const TEXTS = {
   height: { fr: `Hauteur du dessin (pixels)`, en: `Height of the drawing (pixels)` },
   sizeHelp: { fr: `Vous pouvez aussi tirer les coins du dessin dans la note : l'écriture ne se déforme pas.`, en: `You can also drag the corners of the drawing in the note: the text is not distorted.` },
   lines: { fr: `Lignes de seuil ou de moyenne (une par ligne)`, en: `Threshold or mean lines (one per line)` },
+  axisMin: { fr: `Axe des valeurs : minimum`, en: `Value axis: minimum` },
+  axisMax: { fr: `Axe des valeurs : maximum`, en: `Value axis: maximum` },
+  axisStep: { fr: `Axe des valeurs : pas des graduations`, en: `Value axis: step of the graduations` },
+  xAxisMin: { fr: `Axe horizontal : minimum`, en: `Horizontal axis: minimum` },
+  xAxisMax: { fr: `Axe horizontal : maximum`, en: `Horizontal axis: maximum` },
+  xAxisStep: { fr: `Axe horizontal : pas des graduations`, en: `Horizontal axis: step of the graduations` },
+  axisHelp: { fr: `Laissez vide pour un réglage automatique. Une donnée qui dépasse le minimum ou le maximum est coupée au bord du graphique, comme dans un tableur.`, en: `Leave empty for an automatic setting. A value beyond the minimum or the maximum is cut at the edge of the chart, as in a spreadsheet.` },
   linesHelp: { fr: `Écrivez une valeur puis, si vous le souhaitez, un nom après une barre verticale, par exemple 50 | Objectif. Le mot moyenne trace la moyenne des données, par exemple moyenne | Moyenne 2024.`, en: `Write a value then, if you wish, a name after a vertical bar, for example 50 | Target. The word mean draws the mean of the data, for example mean | Mean 2024.` },
 } as const;
 
@@ -146,6 +153,13 @@ interface State {
   decimals: string;
   // One threshold line per line of text.
   lines: string;
+  // Text of the bounds and step of the axes (empty text: automatic).
+  axisMin: string;
+  axisMax: string;
+  axisStep: string;
+  xMin: string;
+  xMax: string;
+  xStep: string;
 }
 
 function fromSpec(spec: ChartSpec): State {
@@ -170,6 +184,12 @@ function fromSpec(spec: ChartSpec): State {
     unit: spec.unit,
     decimals: spec.decimals === null ? `` : String(spec.decimals),
     lines: spec.lines.map(lineText).join(`\n`),
+    axisMin: spec.axis.min === null ? `` : String(spec.axis.min),
+    axisMax: spec.axis.max === null ? `` : String(spec.axis.max),
+    axisStep: spec.axis.step === null ? `` : String(spec.axis.step),
+    xMin: spec.xAxis.min === null ? `` : String(spec.xAxis.min),
+    xMax: spec.xAxis.max === null ? `` : String(spec.xAxis.max),
+    xStep: spec.xAxis.step === null ? `` : String(spec.xAxis.step),
   };
 }
 
@@ -203,6 +223,8 @@ function toSpec(st: State): ChartSpec {
       .map(parseLine)
       .filter((l): l is ChartLine => l !== null)
       .slice(0, MAX_LINES),
+    axis: axisOf(st.axisMin, st.axisMax, st.axisStep),
+    xAxis: axisOf(st.xMin, st.xMax, st.xStep),
     ...(st.source ? { source: { ...st.source } } : {}),
   };
 }
@@ -310,6 +332,18 @@ export function openChartEditor(deps: ChartEditorDeps): void {
       });
     }
 
+    // A field for a bound or a step of an axis: any number, with a decimal comma or point; empty is automatic.
+    private axisField(parent: HTMLElement, id: TextId, value: string, set: (v: string) => void): void {
+      const row = parent.createDiv({ cls: `mmw-chart-row` });
+      row.createEl(`span`, { cls: `mmw-chart-label`, text: tr(id) });
+      const input = row.createEl(`input`, { cls: `mmw-chart-input`, attr: { type: `text`, inputmode: `decimal`, maxlength: `12`, placeholder: tr(`decimalsAuto`) } });
+      input.value = value;
+      input.addEventListener(`input`, () => {
+        set(input.value);
+        this.refresh();
+      });
+    }
+
     private check(parent: HTMLElement, id: TextId, value: boolean, set: (v: boolean) => void): void {
       const label = parent.createEl(`label`, { cls: `mmw-chart-check` });
       const box = label.createEl(`input`, { attr: { type: `checkbox` } });
@@ -345,6 +379,17 @@ export function openChartEditor(deps: ChartEditorDeps): void {
           this.refresh();
         });
         box.createDiv({ cls: `mmw-chart-help`, text: tr(`linesHelp`) });
+      }
+      if (hasAxes(this.st.type) || this.st.type === `scatter` || this.st.type === `radar`) {
+        this.axisField(box, `axisMin`, this.st.axisMin, (v) => (this.st.axisMin = v));
+        this.axisField(box, `axisMax`, this.st.axisMax, (v) => (this.st.axisMax = v));
+        this.axisField(box, `axisStep`, this.st.axisStep, (v) => (this.st.axisStep = v));
+        if (this.st.type === `scatter`) {
+          this.axisField(box, `xAxisMin`, this.st.xMin, (v) => (this.st.xMin = v));
+          this.axisField(box, `xAxisMax`, this.st.xMax, (v) => (this.st.xMax = v));
+          this.axisField(box, `xAxisStep`, this.st.xStep, (v) => (this.st.xStep = v));
+        }
+        box.createDiv({ cls: `mmw-chart-help`, text: tr(`axisHelp`) });
       }
       this.select(box, `legend`, LEGEND_POSITIONS.map((id) => [id, LEGEND_NAMES[id][lang]]), this.st.legend, (v) => (this.st.legend = v as LegendPosition));
       const checks = box.createDiv({ cls: `mmw-chart-checks` });
