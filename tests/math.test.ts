@@ -57,6 +57,7 @@ test(`les formules d'un texte sont repérées sans confondre les montants en eur
 });
 
 import { composeNote, composeToPdf, formulaTargets } from "../src/export/compose";
+import { renderHtml } from "../src/export/html/html-doc";
 import { parseBlocks } from "../src/export/doc-tree";
 import { paginate } from "../src/export/paginate";
 import { A4_SETUP, DEFAULT_PAGE_STYLE, typesetDoc } from "../src/export/typeset";
@@ -212,4 +213,23 @@ test(`une formule deja dessinee est reprise du cache, et une formule refusee aus
   assert.equal(renderTex(`\\frac{`, false), null);
   assert.equal(renderTex(`\\frac{`, false), null);
   assert.equal(renderTexSvg(`a+b`, false), renderTexSvg(`a+b`, false));
+});
+
+test(`une formule en bloc dans un callout est dessinee dans le cadre et chargee pour l'export`, () => {
+  const note = `> [!note] Formule\n> Avant.\n>\n> $$y$$\n`;
+  assert.deepEqual(
+    formulaTargets(note, `N.md`).map((f) => `${f.display ? `D` : `I`}:${f.tex}`),
+    [`D:y`]
+  );
+  const c = composeNote(note, `N.md`, undefined, DEFAULT_PAGE_STYLE, { formulas: FORMULAS });
+  const row = c.typeset.rows.find((r) => r.math !== undefined && r.kind === `math`)!;
+  assert.ok(row, `the formula is a row of the document`);
+  assert.ok(row.callouts !== undefined && row.x >= 11 && row.x + row.width <= row.callouts[0].width);
+  assert.ok(!c.typeset.warnings.some((w) => w.startsWith(`callout:`) || w.startsWith(`formule:`)));
+});
+
+test(`une formule en bloc dans un callout est dessinee aussi dans la page HTML`, () => {
+  const html = renderHtml(buildExportDoc(`> [!note] Formule\n> $$y$$\n`, `N.md`), { images: new Map(), formulas: FORMULAS }).html;
+  const body = html.slice(html.indexOf(`<div class="callout-corps">`));
+  assert.ok(body.includes(`fx-bloc`));
 });

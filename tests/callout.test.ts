@@ -33,7 +33,7 @@ test(`callout : l'arbre du document le distingue d'une citation`, () => {
   assert.ok(outer.type === `callout` && outer.blocks[0].type === `callout` && outer.blocks[0].kind === `danger`);
 });
 
-test(`callout : les images et les tableaux restent dans le callout, les medias et formules en bloc sont imprimes comme texte`, () => {
+test(`callout : les images, tableaux et formules en bloc restent dans le callout, les medias sont imprimes comme texte`, () => {
   const kept = buildExportDoc(`> [!note] Titre\n> ![[photo.png|Une photo]]\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n`, `N.md`).blocks[0];
   assert.ok(kept.type === `callout`);
   if (kept.type !== `callout`) return;
@@ -42,8 +42,8 @@ test(`callout : les images et les tableaux restent dans le callout, les medias e
   const text = buildExportDoc(`> [!note] Titre\n> ![[clip.mp4|Une video]]\n>\n> $$\n> x^2\n> $$\n`, `N.md`).blocks[0];
   assert.ok(text.type === `callout`);
   if (text.type !== `callout`) return;
-  assert.deepEqual(text.degraded, [`media`, `math`]);
-  assert.ok(text.blocks.every((x) => x.type === `paragraph`));
+  assert.deepEqual(text.degraded, [`media`]);
+  assert.deepEqual(text.blocks.map((x) => x.type), [`paragraph`, `math`]);
 });
 
 test(`callout : les lignes composees portent le cadre et sont decalees`, () => {
