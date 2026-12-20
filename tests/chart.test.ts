@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chartBlock, chartTarget, cleanColor, defaultChart, findCharts, parseChart, parseNumber, parseTable, replaceChart, serializeChart } from "../src/chart/spec";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { isImageTarget } from "../src/export/image";
-import { formatNumber, niceScale, renderChart, valueText } from "../src/chart/render";
+import { boundedScale, formatNumber, niceScale, renderChart, valueText } from "../src/chart/render";
 import { paletteColor } from "../src/chart/spec";
 
 // Light check that the SVG is well formed: every opening tag is closed (no XML parser needed).
@@ -205,4 +205,60 @@ test(`graphique : taille, unite, decimales et lignes de seuil dans le bloc`, () 
   assert.equal(formatNumber(2, `.`, 2), `2.00`);
   // Lines are also drawn for horizontal bars, lines and scatter charts.
   for (const extra of [{ horizontal: true }, { type: `line` as const }, { type: `scatter` as const }]) wellFormed(renderChart({ ...spec, ...extra }, { decimal: `.` }));
+});
+
+test(`graphique : axes avec minimum, maximum et pas choisis`, () => {
+  // The block keeps what is fixed and nothing else; a decimal comma is read.
+  const text = [`type: bar`, `min: 10`, `max: 50,5`, `step: 10`, `x-min: 3`, `data:`, `;A`, `x;20`, `y;60`].join(`\n`);
+  const spec = parseChart(text);
+  assert.deepEqual(spec.axis, { min: 10, max: 50.5, step: 10 });
+  // The X axis only belongs to scatter charts: it is not written for bars.
+  const out = serializeChart(spec);
+  assert.ok(out.includes(`min: 10`) && out.includes(`max: 50.5`) && out.includes(`step: 10`) && !out.includes(`x-min`));
+  const scatter = parseChart(serializeChart({ ...parseChart(text), type: `scatter` }));
+  assert.equal(scatter.xAxis.min, 3);
+  assert.deepEqual(parseChart(serializeChart(scatter)), scatter);
+  // Nothing fixed: nothing written, and a step that is not positive is dropped.
+  assert.ok(!/(^|\n)(min|max|step):/.test(serializeChart(defaultChart())));
+  assert.equal(parseChart([`type: bar`, `step: -2`, `data:`, `;A`, `x;1`].join(`\n`)).axis.step, null);
+  // The scale takes exactly the bounds fixed, with graduations from the minimum.
+  const s = boundedScale(0, 100, { min: 10, max: 50, step: 10 });
+  assert.deepEqual([s.min, s.max, s.ticks.join(`,`)], [10, 50, `10,20,30,40,50`]);
+  // Only a maximum fixed: the minimum stays automatic.
+  const m = boundedScale(0, 100, { min: null, max: 40, step: null });
+  assert.equal(m.max, 40);
+  assert.ok(m.min <= 0 && m.ticks[m.ticks.length - 1] <= 40);
+  // A minimum that is not under the maximum is ignored, so is a step that gives too many graduations.
+  assert.deepEqual(boundedScale(0, 100, { min: 80, max: 20, step: null }).ticks, niceScale(0, 100).ticks);
+  assert.ok(boundedScale(0, 100, { min: 0, max: 100, step: 0.5 }).ticks.length <= 51);
+  assert.equal(boundedScale(0, 100, { min: 0, max: 100, step: 0.5 }).step, niceScale(0, 100).step);
+  // Without any choice the scale is the automatic one.
+  assert.deepEqual(boundedScale(0, 87, { min: null, max: null, step: null }), niceScale(0, 87));
+});
+
+test(`graphique : donnees coupees au bord quand les bornes sont fixees`, () => {
+  const base = parseChart([`type: bar`, `data:`, `;A`, `bas;5`, `haut;200`].join(`\n`));
+  const auto = renderChart(base, { decimal: `.` });
+  const fixed = renderChart({ ...base, axis: { min: 0, max: 50, step: 10 } }, { decimal: `.` });
+  wellFormed(fixed);
+  // The tick labels follow the bounds: 0 to 50, not the automatic 0 to 200.
+  assert.ok(fixed.includes(`>50<`) && !fixed.includes(`>200<`) && auto.includes(`>200<`));
+  // The long bar stops at the frame: no rectangle is taller than the plot, and no rectangle starts above it.
+  const heights = [...fixed.matchAll(/<rect [^>]*y="([\d.-]+)" width="[\d.]+" height="([\d.]+)"/g)].map((x) => [Number(x[1]), Number(x[2])]);
+  const top = Math.min(...heights.map(([y]) => y));
+  assert.ok(top >= 0 && heights.every(([y, h]) => y + h <= base.height));
+  // Lines and areas are clipped to the frame; without bounds there is no clip.
+  const line = renderChart({ ...base, type: `line`, axis: { min: 0, max: 50, step: null } }, { decimal: `.` });
+  wellFormed(line);
+  assert.ok(line.includes(`<clipPath`) && line.includes(`clip-path="url(#`));
+  assert.ok(!renderChart({ ...base, type: `line` }, { decimal: `.` }).includes(`<clipPath`));
+  // A threshold line outside the bounds is not drawn; one inside is.
+  const marks = { ...base, axis: { min: 0, max: 50, step: null }, lines: [{ kind: `value` as const, value: 400, label: `Hors` }, { kind: `value` as const, value: 20, label: `Dedans` }] };
+  const withLines = renderChart(marks, { decimal: `.` });
+  assert.ok(!withLines.includes(`Hors`) && withLines.includes(`Dedans`));
+  // Scatter: a point outside the fixed bounds is not drawn; radar and horizontal bars stay well formed.
+  const scatter = parseChart([`type: scatter`, `data:`, `;A`, `1;5`, `2;500`].join(`\n`));
+  const cut = renderChart({ ...scatter, axis: { min: 0, max: 10, step: null } }, { decimal: `.` });
+  assert.equal([...cut.matchAll(/<circle /g)].length, 1);
+  for (const extra of [{ type: `radar` as const }, { horizontal: true }, { type: `area` as const }]) wellFormed(renderChart({ ...base, ...extra, categories: [`a`, `b`, `c`], series: [{ name: `A`, values: [5, 200, 30] }], axis: { min: 0, max: 50, step: 10 } }, { decimal: `.` }));
 });

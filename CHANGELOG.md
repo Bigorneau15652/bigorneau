@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.44.0
+
+Added: a minimum, a maximum and a step of the graduations can now be chosen for the axes of a chart (bars, lines, areas, scatter and radar charts), in the chart editor or in the block with the lines `min:`, `max:` and `step:` (and `x-min:`, `x-max:` and `x-step:` for the horizontal axis of a scatter chart). A field left empty stays automatic. A value beyond the bounds is cut at the edge of the chart, as in a spreadsheet: a bar stops at the frame, a line leaves the frame without going past it, and the numbers shown stay true. A threshold line outside the bounds is not drawn. A choice that cannot work (a minimum that is not under the maximum, or a step that gives more than 50 graduations) is ignored.
+
+Ajouté : on peut maintenant choisir un minimum, un maximum et un pas des graduations pour les axes d'un graphique (barres, courbes, aires, nuage de points et radar), dans l'éditeur de graphiques ou dans le bloc avec les lignes `min:`, `max:` et `step:` (et `x-min:`, `x-max:` et `x-step:` pour l'axe horizontal d'un nuage de points). Un champ laissé vide reste automatique. Une donnée qui dépasse les bornes est coupée au bord du graphique, comme dans un tableur : une barre s'arrête au cadre, une courbe sort du cadre sans le dépasser, et les nombres affichés restent vrais. Une ligne de seuil hors des bornes n'est pas dessinée. Un choix impossible (un minimum qui n'est pas inférieur au maximum, ou un pas qui donne plus de 50 graduations) est ignoré.
+
 ## 0.43.1
 
 Added: a display formula written inside a callout (`> $$ ... $$`) is now drawn inside the box in the PDF, the preview, the printing and the HTML page, centred in the column of the box, instead of being printed as text. Only a media (video, audio, embedded page) inside a callout is still printed as text and reported.

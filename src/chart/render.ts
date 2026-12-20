@@ -1,6 +1,6 @@
 // Drawing of a chart as an SVG picture (a text), from the model of src/chart/spec.ts. The same picture is shown in the note, in the
 // preview of the export, in the PDF (drawn as a picture) and in the HTML page. This file does not depend on Obsidian.
-import { ChartLine, ChartSpec, grayLine, isSliceChart, parseNumber, seriesColor, ValueMode } from "./spec";
+import { axisIsSet, ChartAxis, ChartLine, ChartSpec, grayLine, isSliceChart, parseNumber, seriesColor, ValueMode } from "./spec";
 
 const FONT = `font-family="Helvetica, Arial, sans-serif"`;
 const TEXT = `#222222`;
@@ -89,6 +89,40 @@ export function niceScale(min: number, max: number, target = 5): Scale {
   return { min: ticks[0], max: ticks[ticks.length - 1], step, ticks };
 }
 
+// Most graduations that a step chosen by a person may give; beyond it the step is ignored to keep the axis readable.
+const MAX_TICKS = 50;
+
+// The scale of an axis with what a person fixed on it: exact bounds and a step of their choice. What is not fixed stays automatic, and an impossible choice (a minimum not under the maximum) is ignored.
+export function boundedScale(lo: number, hi: number, axis: ChartAxis, target = 5): Scale {
+  if (!axisIsSet(axis)) return niceScale(lo, hi, target);
+  let fixedMin = axis.min;
+  let fixedMax = axis.max;
+  if (fixedMin !== null && fixedMax !== null && fixedMin >= fixedMax) {
+    fixedMin = null;
+    fixedMax = null;
+  }
+  let from = fixedMin ?? lo;
+  let to = fixedMax ?? hi;
+  if (from >= to) {
+    if (fixedMax === null) to = from + (Math.abs(from) > 0 ? Math.abs(from) : 1);
+    else from = to - (Math.abs(to) > 0 ? Math.abs(to) : 1);
+  }
+  const auto = niceScale(from, to, target);
+  const min = fixedMin ?? auto.min;
+  const max = fixedMax ?? auto.max;
+  let step = auto.step;
+  if (axis.step !== null && axis.step > 0 && (max - min) / axis.step <= MAX_TICKS) step = axis.step;
+  const origin = fixedMin !== null ? min : Math.ceil(min / step - 1e-9) * step;
+  const ticks: number[] = [];
+  for (let k = 0; ticks.length <= MAX_TICKS; k++) {
+    const v = origin + k * step;
+    if (v > max + step * 1e-6) break;
+    ticks.push(Math.round(v * 1e9) / 1e9);
+  }
+  if (ticks.length < 2) return { min, max, step, ticks: [min, max] };
+  return { min, max, step, ticks };
+}
+
 function label(x: number, y: number, content: string, size: number, anchor: `start` | `middle` | `end`, fill = TEXT, extra = ``): string {
   return `<text x="${r(x)}" y="${r(y)}" font-size="${size}" ${FONT} text-anchor="${anchor}" fill="${fill}"${extra}>${esc(content)}</text>`;
 }
@@ -110,13 +144,15 @@ function lineValue(line: ChartLine, numbers: number[]): number | null {
 }
 
 // Threshold lines drawn across a plot area. `at` gives the position of a value along the value axis; the line is horizontal, or vertical for horizontal bars.
-function drawLines(spec: ChartSpec, numbers: number[], at: (v: number) => number, box: { x0: number; x1: number; y0: number; y1: number }, vertical: boolean, dec: `,` | `.`): string {
+function drawLines(spec: ChartSpec, numbers: number[], at: (v: number) => number, box: { x0: number; x1: number; y0: number; y1: number }, vertical: boolean, dec: `,` | `.`, range?: { min: number; max: number }): string {
   const gray = spec.palette === `gray`;
   const ink = gray ? `#222222` : `#c0392b`;
   let svg = ``;
   spec.lines.forEach((line, i) => {
     const v = lineValue(line, numbers);
     if (v === null) return;
+    // A line outside the range fixed by the person is not drawn.
+    if (range && (v < range.min - 1e-9 || v > range.max + 1e-9)) return;
     const p = at(v);
     const text = `${line.label === `` ? (line.kind === `mean` ? (dec === `,` ? `Moyenne` : `Mean`) : ``) : line.label}`;
     const shownValue = withUnit(formatNumber(v, dec, spec.decimals), spec.unit);
@@ -291,7 +327,8 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
     hi = Math.max(hi, v);
     lo = Math.min(lo, v);
   }
-  const scale = niceScale(lo, hi);
+  const fixedAxis = axisIsSet(spec.axis);
+  const scale = boundedScale(lo, hi, spec.axis);
   const tickLabels = scale.ticks.map((t) => formatNumber(t, dec));
   // Total of each category (for the percentages).
   const totals = spec.categories.map((_c, c) => spec.series.reduce((sum, s) => sum + Math.abs(s.values[c] ?? 0), 0));
@@ -320,7 +357,15 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
   const y1 = H - bottom;
 
   let svg = defs;
-  const vPos = (v: number): number => (horizontal ? x0 + ((v - scale.min) / (scale.max - scale.min)) * (x1 - x0) : y1 - ((v - scale.min) / (scale.max - scale.min)) * (y1 - y0));
+  // Position of a value on the value axis, without any cut (lines and areas leave the frame, and the clip below stops them at its edge).
+  const vRaw = (v: number): number => (horizontal ? x0 + ((v - scale.min) / (scale.max - scale.min)) * (x1 - x0) : y1 - ((v - scale.min) / (scale.max - scale.min)) * (y1 - y0));
+  // Same position, kept inside the frame: a bar that is too long stops at the edge.
+  const vPos = (v: number): number => vRaw(Math.min(scale.max, Math.max(scale.min, v)));
+  const inRange = (v: number): boolean => v >= scale.min - 1e-9 && v <= scale.max + 1e-9;
+  // Lines and areas are clipped to the frame when the person fixed the bounds of the axis.
+  const clipId = `mmw-clip-${r(x0)}-${r(y0)}-${r(x1)}-${r(y1)}`.replace(/\./g, `_`);
+  const clipped = (content: string): string => (fixedAxis && content !== `` ? `<g clip-path="url(#${clipId})">${content}</g>` : content);
+  if (fixedAxis) svg += `<clipPath id="${clipId}"><rect x="${r(x0)}" y="${r(y0)}" width="${r(x1 - x0)}" height="${r(y1 - y0)}"/></clipPath>`;
 
   // Grid and value axis.
   scale.ticks.forEach((t, i) => {
@@ -408,11 +453,11 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
           const upperPoints: string[] = [];
           const lowerPoints: string[] = [];
           for (let k = start; k < c; k++) {
-            upperPoints.push(`${r(catCenter(k))} ${r(vPos(upper[k] as number))}`);
-            lowerPoints.unshift(`${r(catCenter(k))} ${r(vPos(lower[k]))}`);
+            upperPoints.push(`${r(catCenter(k))} ${r(vRaw(upper[k] as number))}`);
+            lowerPoints.unshift(`${r(catCenter(k))} ${r(vRaw(lower[k]))}`);
           }
           const opacity = gray ? `` : ` fill-opacity="0.55"`;
-          svg += `<path d="M ${upperPoints.join(` L `)} L ${lowerPoints.join(` L `)} Z" fill="${paints[si].fill}"${opacity} stroke="none"/>`;
+          svg += clipped(`<path d="M ${upperPoints.join(` L `)} L ${lowerPoints.join(` L `)} Z" fill="${paints[si].fill}"${opacity} stroke="none"/>`);
         }
         if (stacked) s.values.forEach((v, k) => (below[k] += v ?? 0));
       });
@@ -425,14 +470,17 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
           pen = false;
           return;
         }
-        path += `${pen ? `L` : `M`} ${r(catCenter(c))} ${r(vPos(stackedTop(si, c, v)))} `;
+        path += `${pen ? `L` : `M`} ${r(catCenter(c))} ${r(vRaw(stackedTop(si, c, v)))} `;
         pen = true;
       });
       const dash = paints[si].dash !== `` ? ` stroke-dasharray="${paints[si].dash}"` : ``;
-      if (path !== ``) svg += `<path d="${path.trim()}" fill="none" stroke="${paints[si].stroke}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${dash}/>`;
+      if (path !== ``) svg += clipped(`<path d="${path.trim()}" fill="none" stroke="${paints[si].stroke}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${dash}/>`);
       s.values.forEach((v, c) => {
         if (v === null) return;
-        const y = vPos(stackedTop(si, c, v));
+        const top = stackedTop(si, c, v);
+        // A point beyond the fixed bounds has no marker and no label: it is cut at the edge.
+        if (!inRange(top)) return;
+        const y = vRaw(top);
         if (spec.type === `line`) svg += `<circle cx="${r(catCenter(c))}" cy="${r(y)}" r="3.5" fill="${paints[si].stroke}" stroke="#ffffff" stroke-width="1"/>`;
         if (spec.valueMode !== `none`) svg += valueLabel(v, c, catCenter(c), y - 8, `middle`);
       });
@@ -440,7 +488,7 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
   }
 
   // Threshold lines, titles of the axes, and legend.
-  svg += drawLines(spec, lineNumbers, vPos, { x0, x1, y0, y1 }, horizontal, dec);
+  svg += drawLines(spec, lineNumbers, vPos, { x0, x1, y0, y1 }, horizontal, dec, fixedAxis ? scale : undefined);
   if (spec.xTitle !== ``) svg += label((x0 + x1) / 2, H - legendInfo.bottom - 6, shorten(spec.xTitle, 13, x1 - x0), 13, `middle`, TEXT, ` font-weight="bold"`);
   if (spec.yTitle !== ``) svg += label(14 + legendInfo.left, (y0 + y1) / 2, shorten(spec.yTitle, 13, y1 - y0), 13, `middle`, TEXT, ` font-weight="bold" transform="rotate(-90 ${14 + legendInfo.left} ${r((y0 + y1) / 2)})"`);
   return svg + legendInfo.svg;
@@ -519,9 +567,9 @@ function drawScatter(spec: ChartSpec, opts: RenderOptions): string {
     return n !== null && !Number.isNaN(n) ? n : i + 1;
   });
   const ys = spec.series.flatMap((s) => s.values).filter((v): v is number => v !== null);
-  const xScale = niceScale(Math.min(...xs, 0), Math.max(...xs, 0) === Math.min(...xs, 0) ? Math.max(...xs, 0) + 1 : Math.max(...xs, 0));
+  const xScale = boundedScale(Math.min(...xs, 0), Math.max(...xs, 0) === Math.min(...xs, 0) ? Math.max(...xs, 0) + 1 : Math.max(...xs, 0), spec.xAxis);
   const lineValues = spec.lines.map((line) => lineValue(line, ys)).filter((v): v is number => v !== null);
-  const yScale = niceScale(Math.min(...ys, ...lineValues, 0), Math.max(...ys, ...lineValues, 0));
+  const yScale = boundedScale(Math.min(...ys, ...lineValues, 0), Math.max(...ys, ...lineValues, 0), spec.axis);
   const xLabels = xScale.ticks.map((t) => formatNumber(t, dec));
   const yLabels = yScale.ticks.map((t) => formatNumber(t, dec));
   const legendInfo = m > 1 ? legendBox(spec, spec.series.map((x) => x.name), paints) : NO_LEGEND;
@@ -546,6 +594,8 @@ function drawScatter(spec: ChartSpec, opts: RenderOptions): string {
   spec.series.forEach((s, si) => {
     s.values.forEach((v, i) => {
       if (v === null) return;
+      // A point beyond the bounds fixed on one of the axes is cut: it is not drawn.
+      if (xs[i] < xScale.min - 1e-9 || xs[i] > xScale.max + 1e-9 || v < yScale.min - 1e-9 || v > yScale.max + 1e-9) return;
       const cx = px(xs[i]);
       const cy = py(v);
       // Black and white: the series differ by their shape (circle, square, diamond, triangle) and not only by their grey.
@@ -558,7 +608,7 @@ function drawScatter(spec: ChartSpec, opts: RenderOptions): string {
       if (spec.valueMode !== `none`) svg += label(cx, cy - 9, withUnit(formatNumber(v, dec, spec.decimals), spec.unit), 11, `middle`, MUTED);
     });
   });
-  svg += drawLines(spec, ys, py, { x0, x1, y0, y1 }, false, dec);
+  svg += drawLines(spec, ys, py, { x0, x1, y0, y1 }, false, dec, axisIsSet(spec.axis) ? yScale : undefined);
   if (spec.xTitle !== ``) svg += label((x0 + x1) / 2, H - legendInfo.bottom - 6, shorten(spec.xTitle, 13, x1 - x0), 13, `middle`, TEXT, ` font-weight="bold"`);
   if (spec.yTitle !== ``) svg += label(14 + legendInfo.left, (y0 + y1) / 2, shorten(spec.yTitle, 13, y1 - y0), 13, `middle`, TEXT, ` font-weight="bold" transform="rotate(-90 ${14 + legendInfo.left} ${r((y0 + y1) / 2)})"`);
   return svg + legendInfo.svg;
@@ -581,15 +631,16 @@ function drawRadar(spec: ChartSpec, opts: RenderOptions): string {
   const widest = Math.max(0, ...spec.categories.map((c) => textWidth(c, 12)));
   const rad = Math.max(30, Math.min(areaW / 2 - Math.min(widest, 110) - 14, areaH / 2 - 34));
   const all = spec.series.flatMap((x) => x.values).filter((v): v is number => v !== null);
-  const scale = niceScale(0, Math.max(0, ...all));
+  const scale = boundedScale(0, Math.max(0, ...all), spec.axis);
   const angle = (k: number): number => -Math.PI / 2 + (k * 2 * Math.PI) / n;
   const point = (k: number, v: number): [number, number] => {
-    const length = ((v - scale.min) / (scale.max - scale.min)) * rad;
+    // A value beyond the bounds fixed by the person stops at the edge of the radar.
+    const length = ((Math.min(scale.max, Math.max(scale.min, v)) - scale.min) / (scale.max - scale.min)) * rad;
     return [cx + length * Math.cos(angle(k)), cy + length * Math.sin(angle(k))];
   };
   let svg = defs;
   // Rings, axes and names of the categories.
-  scale.ticks.slice(1).forEach((t) => {
+  scale.ticks.filter((t) => t > scale.min + 1e-9).forEach((t) => {
     const ring = spec.categories.map((_c, k) => point(k, t)).map(([x, y]) => `${r(x)} ${r(y)}`);
     if (spec.showGrid) svg += `<path d="M ${ring.join(` L `)} Z" fill="none" stroke="${GRID}" stroke-width="1"/>`;
     svg += label(cx + 4, point(0, t)[1] - 2, formatNumber(t, dec), 10, `start`, MUTED);
