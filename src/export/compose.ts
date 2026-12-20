@@ -84,7 +84,10 @@ export function formulaTargets(text: string, fileName: string): { tex: string; d
 export function imageTargets(text: string, fileName: string): { target: string; width?: number }[] {
   const out: { target: string; width?: number }[] = [];
   const walk = (blocks: ReturnType<typeof buildExportDoc>[`blocks`]): void => {
-    for (const b of blocks) if (b.type === `figure`) out.push({ target: b.target, ...(b.width ? { width: b.width } : {}) });
+    for (const b of blocks) {
+      if (b.type === `figure`) out.push({ target: b.target, ...(b.width ? { width: b.width } : {}) });
+      else if (b.type === `callout`) walk(b.blocks);
+    }
   };
   const doc = buildExportDoc(text, fileName);
   walk(doc.blocks);

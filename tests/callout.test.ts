@@ -33,13 +33,17 @@ test(`callout : l'arbre du document le distingue d'une citation`, () => {
   assert.ok(outer.type === `callout` && outer.blocks[0].type === `callout` && outer.blocks[0].kind === `danger`);
 });
 
-test(`callout : les images, tableaux et formules en bloc sont imprimes comme texte et signales`, () => {
-  const doc = buildExportDoc(`> [!note] Titre\n> ![[photo.png|Une photo]]\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n`, `N.md`);
-  const b = doc.blocks[0];
-  assert.ok(b.type === `callout`);
-  if (b.type !== `callout`) return;
-  assert.deepEqual(b.degraded, [`figure`, `table`]);
-  assert.ok(b.blocks.every((x) => x.type === `paragraph`));
+test(`callout : les images et les tableaux restent dans le callout, les medias et formules en bloc sont imprimes comme texte`, () => {
+  const kept = buildExportDoc(`> [!note] Titre\n> ![[photo.png|Une photo]]\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n`, `N.md`).blocks[0];
+  assert.ok(kept.type === `callout`);
+  if (kept.type !== `callout`) return;
+  assert.equal(kept.degraded, undefined);
+  assert.deepEqual(kept.blocks.map((x) => x.type), [`figure`, `table`]);
+  const text = buildExportDoc(`> [!note] Titre\n> ![[clip.mp4|Une video]]\n>\n> $$\n> x^2\n> $$\n`, `N.md`).blocks[0];
+  assert.ok(text.type === `callout`);
+  if (text.type !== `callout`) return;
+  assert.deepEqual(text.degraded, [`media`, `math`]);
+  assert.ok(text.blocks.every((x) => x.type === `paragraph`));
 });
 
 test(`callout : les lignes composees portent le cadre et sont decalees`, () => {
@@ -66,8 +70,50 @@ test(`callout : un callout imbrique est decale deux fois et le PDF se produit`, 
 });
 
 test(`callout : un contenu non pris en charge est signale dans le compte rendu`, () => {
-  const c = composeNote(`> [!note] T\n> ![[x.png|Legende]]\n`, `N.md`);
-  assert.ok(c.typeset.warnings.includes(`callout:figure`));
+  const c = composeNote(`> [!note] T\n> ![[x.mp4|Legende]]\n`, `N.md`);
+  assert.ok(c.typeset.warnings.includes(`callout:media`));
+  // A picture is printed in the box: nothing to report.
+  const pic = composeNote(`> [!note] T\n> ![[x.png|Legende]]\n`, `N.md`);
+  assert.ok(!pic.typeset.warnings.some((w) => w.startsWith(`callout:`)));
+});
+
+const photo = { naturalWidth: 1200, naturalHeight: 600, pixelWidth: 2, pixelHeight: 2, kind: `rgb` as const, data: new Uint8Array(12), alpha: new Uint8Array(4) };
+
+test(`callout : une image est dessinee dans le cadre, dans sa colonne, avec son numero de figure`, () => {
+  const note = `Avant.\n\n![[photo.png|Premiere]]\n\n> [!tip] Avec image\n> Texte.\n>\n> ![[photo.png|Seconde]]\n`;
+  const assets = { images: new Map([[`photo.png`, photo]]) };
+  const c = composeNote(note, `N.md`, undefined, { ...DEFAULT_PAGE_STYLE, floats: `inline` }, assets);
+  const rows = c.typeset.rows;
+  const picture = rows.filter((r) => r.image !== undefined);
+  assert.equal(picture.length, 2);
+  const inside = picture.find((r) => r.callouts !== undefined)!;
+  const outside = picture.find((r) => r.callouts === undefined)!;
+  assert.ok(inside, `the picture of the callout carries the box`);
+  // The picture fits the narrower column of the box and stays inside it.
+  assert.ok(inside.image!.width < outside.image!.width);
+  assert.ok(inside.x >= 11 && inside.x + inside.image!.width <= inside.callouts![0].width);
+  // The caption goes on in the numbering of the document and the picture is not floated out of the box.
+  assert.ok(rows.some((r) => r.callouts !== undefined && r.text.includes(`Figure 2`)));
+  // With floating pictures, only the one outside the box floats: the one of the callout is written in place.
+  const floating = composeNote(note, `N.md`, undefined, DEFAULT_PAGE_STYLE, assets).typeset.rows;
+  assert.equal(floating.filter((r) => r.kind === `float`).length, 1);
+  assert.ok(floating.some((r) => r.image !== undefined && r.callouts !== undefined));
+});
+
+test(`callout : un tableau est dessine dans le cadre et une image du callout est chargee pour l'export`, async () => {
+  const c = composeNote(`> [!note] Chiffres\n>\n> | Mois | Total |\n> |---|---|\n> | Mai | 12 |\n> | Juin | 15 |\n`, `N.md`);
+  const cells = c.typeset.rows.filter((r) => r.cells !== undefined && r.cells.length > 0);
+  assert.ok(cells.length >= 3, `one row per line of the table`);
+  assert.ok(cells.every((r) => r.callouts !== undefined && r.x >= 11 && r.x + r.width <= r.callouts![0].width));
+  const { imageTargets } = await import(`../src/export/compose`);
+  assert.deepEqual(imageTargets(`> [!note] T\n> ![[photo.png|Une photo|300]]\n`, `N.md`), [{ target: `photo.png`, width: 300 }]);
+});
+
+test(`callout : la page HTML met l'image et le tableau dans le corps du callout`, () => {
+  const doc = buildExportDoc(`> [!note] Titre\n> ![[photo.png|Une photo]]\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n`, `Note.md`);
+  const html = renderHtml(doc, { images: new Map(), formulas: new Map() }).html;
+  const body = html.slice(html.indexOf(`<div class="callout-corps">`));
+  assert.ok(body.includes(`<figure`) && body.includes(`<table`));
 });
 
 test(`callout : la page HTML dessine le cadre avec sa couleur et son titre`, () => {
