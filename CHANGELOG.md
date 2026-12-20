@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.43.1
+
+Added: a display formula written inside a callout (`> $$ ... $$`) is now drawn inside the box in the PDF, the preview, the printing and the HTML page, centred in the column of the box, instead of being printed as text. Only a media (video, audio, embedded page) inside a callout is still printed as text and reported.
+
+Ajouté : une formule en bloc écrite dans un callout (`> $$ ... $$`) est maintenant dessinée dans le cadre, dans le PDF, l'aperçu, l'impression et la page HTML, centrée dans la colonne du cadre, au lieu d'être imprimée comme du texte. Seul un média (vidéo, audio, page intégrée) dans un callout est toujours imprimé comme du texte et signalé.
+
 ## 0.43.0
 
 Added: pictures and tables written inside a callout (`> ![[photo.png|Caption]]`, `> | a | b |` lines) are now drawn inside the box in the PDF, the preview, the printing and the HTML page, instead of being printed as text. The picture fits the narrower column of the box, a picture or a table with a caption keeps its figure or table number and its place in the lists, and neither floats out of the box. The pictures of a callout are loaded like the others. A media or a display formula inside a callout is still printed as text and reported.
