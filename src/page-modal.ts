@@ -77,7 +77,7 @@ export class PageModal extends Modal {
     new Setting(contentEl).addButton((b) =>
       b
         .setButtonText(t(`Réinitialiser cet onglet`))
-        .setWarning()
+        .setDestructive()
         .onClick(() => {
           // Only the band shown is emptied: the sheet format, the columns, the paragraphs and the fonts of the note are kept.
           if (this.tab !== `sheet`) this.config[this.tab] = defaultBand();

@@ -14,7 +14,7 @@ import { linkPath, loopPath, sidePath } from "./link-geom";
 import { MapLink, parseLinks, WebLink, webLinks } from "./links";
 import { HeadingItem, VaultPicker } from "./vault-picker";
 import { WebDialog, WebDialogOptions } from "./web-dialog";
-import { describeScope, globalStyle, NodeStyle, resolveStyle, shapeChoice, ShapeChoice, shapePatch, StylePatch } from "./style";
+import { describeScope, globalStyle, NodeStyle, resolveStyle, shapeChoice, shapePatch, StylePatch } from "./style";
 import { record } from "./diagnostics";
 import { setSvg } from "./dom";
 import { rangeBetween, toggled } from "./selection";
@@ -416,7 +416,7 @@ export class MapRenderer {
       if (s.floatFillColor) own.fillColor = s.floatFillColor;
       if (s.floatStrokeDash) own.strokeDash = s.floatStrokeDash;
       if (s.floatFontFamily) own.fontFamily = s.floatFontFamily;
-      Object.assign(own, shapePatch(s.floatShape === `round` ? `rounded` : s.floatShape === `sharp` ? `rect` : (s.floatShape as ShapeChoice)));
+      Object.assign(own, shapePatch(s.floatShape === `round` ? `rounded` : s.floatShape === `sharp` ? `rect` : s.floatShape));
       // Les reglages de tous les sujets flottants (niveau `f`) puis ceux du sujet lui-meme passent avant ces valeurs par defaut.
       return resolveStyle({ ...globalStyle(s), ...own }, this.doc?.root.meta?.levels, `f`, n.node.meta?.style);
     }

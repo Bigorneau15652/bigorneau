@@ -2866,12 +2866,14 @@ table.mmw-t-equal td {
     display: none !important;
   }
 
+  /* More specific than the rule that hides the copy on screen, so no priority flag is needed. */
   body.mmw-printing .mmw-print-root {
-    display: block !important;
+    display: block;
   }
 
-  body.mmw-printing {
-    background: #fff !important;
+  /* One more element in the selector wins over the rules of the themes on the body. */
+  html body.mmw-printing {
+    background: #fff;
   }
 
   .mmw-print-page {

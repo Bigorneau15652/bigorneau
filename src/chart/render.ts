@@ -441,7 +441,7 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
       const below: number[] = spec.categories.map(() => 0);
       spec.series.forEach((s, si) => {
         const lower = stacked ? [...below] : spec.categories.map(() => 0);
-        const upper = spec.categories.map((_c, c) => (s.values[c] === null || s.values[c] === undefined ? null : lower[c] + (s.values[c] as number)));
+        const upper = spec.categories.map((_c, c) => (s.values[c] === null || s.values[c] === undefined ? null : lower[c] + s.values[c]));
         let c = 0;
         while (c < n) {
           if (upper[c] === null) {

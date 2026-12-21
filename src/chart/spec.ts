@@ -232,7 +232,7 @@ export function cleanText(value: string): string {
 
 // Number written by a person: a decimal comma or point, spaces allowed as thousands separators. An empty cell gives null; text that is not a number gives NaN.
 export function parseNumber(text: string): number | null {
-  const t = text.trim().replace(/[\s  ]/g, ``);
+  const t = text.trim().replace(/[\s\u00a0\u202f]/g, ``);
   if (t === ``) return null;
   if (!/^[-+]?(\d+([.,]\d*)?|[.,]\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
   const n = Number(t.replace(`,`, `.`));

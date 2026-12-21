@@ -46,7 +46,7 @@ class ConfirmDeleteModal extends Modal {
     let confirmButton: HTMLElement | null = null;
     new Setting(this.contentEl)
       .addButton((b) => {
-        b.setButtonText(`Supprimer`).setWarning().onClick(() => {
+        b.setButtonText(`Supprimer`).setDestructive().onClick(() => {
           this.confirmed = true;
           this.close();
         });
