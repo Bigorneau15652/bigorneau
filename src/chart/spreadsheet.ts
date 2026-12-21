@@ -53,7 +53,7 @@ function cleanNumberText(text: string): string {
 // Text of a CSV file: UTF-8, or the Windows encoding that Excel uses in France when the file is not valid UTF-8.
 export function decodeText(bytes: Uint8Array): string {
   try {
-    return new TextDecoder(`utf-8`, { fatal: true }).decode(bytes).replace(/^﻿/, ``);
+    return new TextDecoder(`utf-8`, { fatal: true }).decode(bytes).replace(/^\ufeff/, ``);
   } catch {
     return new TextDecoder(`windows-1252`).decode(bytes);
   }
@@ -61,7 +61,7 @@ export function decodeText(bytes: Uint8Array): string {
 
 // Rows of a CSV text: the separator (`;`, tab or `,`) is guessed on the first lines, fields may be quoted with "" inside.
 export function parseCsv(text: string): string[][] {
-  const clean = text.replace(/^﻿/, ``).replace(/\r\n?/g, `\n`);
+  const clean = text.replace(/^\ufeff/, ``).replace(/\r\n?/g, `\n`);
   const sample = clean.split(`\n`).slice(0, 5).join(`\n`);
   const count = (c: string): number => sample.split(c).length - 1;
   const sep = count(`;`) >= Math.max(count(`\t`), count(`,`)) && count(`;`) > 0 ? `;` : count(`\t`) >= count(`,`) && count(`\t`) > 0 ? `\t` : `,`;

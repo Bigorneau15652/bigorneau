@@ -279,7 +279,7 @@ export function openChartEditor(deps: ChartEditorDeps): void {
       left.createEl(`h4`, { text: tr(`data`) });
       this.tableBox = left.createDiv({ cls: `mmw-chart-table` });
       this.renderTable();
-      this.importBox = left.createEl(`details`, { cls: `mmw-chart-paste` }) as HTMLDetailsElement;
+      this.importBox = left.createEl(`details`, { cls: `mmw-chart-paste` });
       this.importBox.open = this.st.source !== null;
       this.renderImport();
       this.pasteBox(left);

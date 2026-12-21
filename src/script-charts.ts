@@ -1,7 +1,7 @@
 // Official module "Charts": draws the charts written in a note (fenced blocks named bigorneau-chart) as pictures in live preview and in
 // reading mode, and adds the chart editor (button and command): type of chart, numbers typed or pasted, style and live preview. The
 // export (PDF and HTML) draws the same charts whether the module is on or not.
-import type { Editor, TFile } from "obsidian";
+import type { Editor } from "obsidian";
 import { openChartEditor } from "./chart-modal";
 import { renderChart } from "./chart/render";
 import { CHART_LANG, chartBlock, ChartSpec, clampSize, defaultChart, findCharts, FoundChart, MAX_HEIGHT, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, parseChart, replaceChart } from "./chart/spec";
@@ -37,7 +37,7 @@ export const CHARTS_SCRIPT: OfficialScript = {
       read: async (path: string): Promise<Uint8Array> => {
         const file = api.app.vault.getAbstractFileByPath(path);
         if (!file || !(file instanceof obsidian.TFile)) throw new Error(`file not found`);
-        return new Uint8Array(await api.app.vault.readBinary(file as TFile));
+        return new Uint8Array(await api.app.vault.readBinary(file));
       },
     };
 
@@ -70,12 +70,12 @@ export const CHARTS_SCRIPT: OfficialScript = {
     const openForBlock = async (sourcePath: string, startLine: number | undefined): Promise<void> => {
       const file = api.app.vault.getAbstractFileByPath(sourcePath);
       if (!file || !(file instanceof obsidian.TFile)) return;
-      const text = await api.app.vault.cachedRead(file as TFile);
+      const text = await api.app.vault.cachedRead(file);
       const charts = findCharts(text);
       const found: FoundChart | undefined = charts.find((c) => c.startLine === startLine) ?? (charts.length === 1 ? charts[0] : undefined);
       if (!found) return;
       edit(parseChart(found.source), true, (spec) => {
-        void api.app.vault.process(file as TFile, (data) => {
+        void api.app.vault.process(file, (data) => {
           const same = findCharts(data).find((c) => c.startLine === found.startLine && c.source === found.source) ?? findCharts(data).find((c) => c.source === found.source);
           return same ? replaceChart(data, same, chartBlock(spec)) : data;
         });
@@ -86,7 +86,7 @@ export const CHARTS_SCRIPT: OfficialScript = {
     const saveSize = async (sourcePath: string, startLine: number | undefined, width: number, height: number): Promise<void> => {
       const file = api.app.vault.getAbstractFileByPath(sourcePath);
       if (!file || !(file instanceof obsidian.TFile)) return;
-      await api.app.vault.process(file as TFile, (data) => {
+      await api.app.vault.process(file, (data) => {
         const charts = findCharts(data);
         const found = charts.find((c) => c.startLine === startLine) ?? (charts.length === 1 ? charts[0] : undefined);
         if (!found) return data;

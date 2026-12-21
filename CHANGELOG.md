@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.44.1
+
+Changed: code clean-up following the quality report of the Obsidian directory, with no change in what the plugin does. Unnecessary type assertions are removed, the deprecated `setWarning()` of buttons is replaced by `setDestructive()`, irregular spaces written in the source are replaced by escape sequences, and two `!important` of the printing style are replaced by more specific selectors. The four `!important` that remain (hiding the window while printing, resetting the reduction of a printed page that is set by the page itself, and hiding the Obsidian bars in Zen mode) answer rules or inline styles of Obsidian itself and are kept.
+
+Modifié : nettoyage du code à la suite du rapport de qualité du répertoire d'Obsidian, sans changement de ce que fait le plugin. Les conversions de type inutiles sont retirées, la méthode `setWarning()` des boutons, devenue obsolète, est remplacée par `setDestructive()`, les espaces irrégulières écrites dans le code sont remplacées par des séquences d'échappement, et deux `!important` du style d'impression sont remplacés par des sélecteurs plus précis. Les quatre `!important` qui restent (masquage de la fenêtre pendant l'impression, annulation de la réduction d'une page imprimée posée par la page elle-même, et masquage des barres d'Obsidian en mode Zen) répondent à des règles ou à des styles en ligne d'Obsidian et sont conservés.
+
 ## 0.44.0
 
 Added: a minimum, a maximum and a step of the graduations can now be chosen for the axes of a chart (bars, lines, areas, scatter and radar charts), in the chart editor or in the block with the lines `min:`, `max:` and `step:` (and `x-min:`, `x-max:` and `x-step:` for the horizontal axis of a scatter chart). A field left empty stays automatic. A value beyond the bounds is cut at the edge of the chart, as in a spreadsheet: a bar stops at the frame, a line leaves the frame without going past it, and the numbers shown stay true. A threshold line outside the bounds is not drawn. A choice that cannot work (a minimum that is not under the maximum, or a step that gives more than 50 graduations) is ignored.
