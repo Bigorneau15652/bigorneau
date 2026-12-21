@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.44.2
+
+Changed: removal of unused code, with no change in what the plugin does. A function that nothing called (`sizePoints`) and twelve style rules for classes that no part of the plugin uses any more (the collapsible chapters of an old settings page, and a few leftovers of the map, links, modules, typography and chart windows) are deleted. Nothing that is shown or printed changes.
+
+Modifié : suppression de code inutilisé, sans changement de ce que fait le plugin. Une fonction que rien n'appelait (`sizePoints`) et douze règles de style pour des classes que plus aucune partie du plugin n'utilise (les chapitres repliables d'une ancienne page de réglages, et quelques restes des fenêtres de la carte, des liens, des modules, de la typographie et des graphiques) sont supprimées. Rien de ce qui s'affiche ou s'imprime ne change.
+
 ## 0.44.1
 
 Changed: code clean-up following the quality report of the Obsidian directory, with no change in what the plugin does. Unnecessary type assertions are removed, the deprecated `setWarning()` of buttons is replaced by `setDestructive()`, irregular spaces written in the source are replaced by escape sequences, and two `!important` of the printing style are replaced by more specific selectors. The four `!important` that remain (hiding the window while printing, resetting the reduction of a printed page that is set by the page itself, and hiding the Obsidian bars in Zen mode) answer rules or inline styles of Obsidian itself and are kept.

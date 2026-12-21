@@ -96,10 +96,6 @@
   stroke-linejoin: round;
 }
 
-.mmw-frame-root {
-  stroke-width: calc(var(--mmw-stroke-w, 1.8px) * 1.45);
-}
-
 .mmw-node {
   position: absolute;
   box-sizing: border-box;
@@ -973,10 +969,6 @@
   box-shadow: var(--shadow-s);
 }
 
-.mmw-link-other {
-  cursor: pointer;
-}
-
 .mmw-link-mark {
   display: inline-flex;
   flex: none;
@@ -1371,58 +1363,6 @@
   display: flex;
   gap: 8px;
   padding: 6px 8px;
-}
-
-/* Page des reglages : chapitres repliables */
-.mmw-settings .mmw-chapter {
-  margin: 0 0 6px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-}
-
-.mmw-settings .mmw-chapter-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  cursor: pointer;
-  list-style: none;
-  position: relative;
-  padding-left: 30px;
-}
-
-.mmw-settings .mmw-chapter-summary::-webkit-details-marker {
-  display: none;
-}
-
-.mmw-settings .mmw-chapter-summary::before {
-  content: "";
-  position: absolute;
-  left: 12px;
-  top: 16px;
-  border-style: solid;
-  border-width: 5px 0 5px 7px;
-  border-color: transparent transparent transparent var(--text-muted);
-  transition: transform 0.12s ease;
-}
-
-.mmw-settings .mmw-chapter[open] > .mmw-chapter-summary::before {
-  transform: rotate(90deg);
-}
-
-.mmw-settings .mmw-chapter-title {
-  font-weight: var(--font-semibold, 600);
-  font-size: var(--font-ui-medium);
-}
-
-.mmw-settings .mmw-chapter-desc {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
-.mmw-settings .mmw-chapter-body {
-  padding: 0 12px 8px;
-  border-top: 1px solid var(--background-modifier-border);
 }
 
 /* Galerie d'icones de liens */
@@ -1871,10 +1811,6 @@
 .mmw-scripts-status {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
-}
-
-.mmw-scripts-warning {
-  color: var(--text-warning);
 }
 
 /* Editeur de formules. */
@@ -2594,9 +2530,6 @@ table.mmw-t-equal td {
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
 }
-.mmw-typo-body {
-  padding: 2px 0 10px 16px;
-}
 .mmw-typo-line {
   display: flex;
   flex-wrap: wrap;
@@ -2740,12 +2673,6 @@ table.mmw-t-equal td {
 }
 .mmw-typo-folder {
   font-weight: 600;
-}
-.mmw-typo-sites {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 10px;
 }
 .mmw-typo-problems-title {
   margin-top: 8px;
@@ -3149,11 +3076,6 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
 
 .mmw-chart-input {
   width: 100%;
-}
-
-.mmw-chart-types {
-  display: flex;
-  gap: 6px;
 }
 
 .mmw-chart-checks {

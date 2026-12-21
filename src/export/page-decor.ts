@@ -7,7 +7,7 @@ import { BASE_POINTS, sizeFactor, styleOf, TextSpec } from "../text-style";
 import type { Page } from "./paginate";
 import type { PageSetup } from "./typeset";
 import { displaySize } from "./image";
-import { Band, bandUsed, IMAGE_MAX_HEIGHT_PX, IMAGE_MAX_WIDTH_PX, PageConfig, PageValues, parseZone, lineAlign, defaultLineAlign, POINTS_PER_MM, SIZE_POINTS, SizeCode, valueOf, ZONE_MAX_LINES, ZoneAlign, ZoneFrame, Zones } from "../page-config";
+import { Band, bandUsed, IMAGE_MAX_HEIGHT_PX, IMAGE_MAX_WIDTH_PX, PageConfig, PageValues, parseZone, lineAlign, defaultLineAlign, POINTS_PER_MM, SIZE_POINTS, valueOf, ZONE_MAX_LINES, ZoneAlign, ZoneFrame, Zones } from "../page-config";
 
 export type DecorLeaf =
   | { kind: `text`; x: number; baseline: number; size: number; style: FontStyle; text: string; color: string }
@@ -366,6 +366,3 @@ export function layoutDecor(config: PageConfig, pages: Page[], ctx: DecorContext
   });
   return { pages: result, missing: [...missing] };
 }
-
-// Taille de texte (en points) d'un code de taille, pour les fenetres de reglage.
-export const sizePoints = (code: SizeCode): number => SIZE_POINTS[code];
