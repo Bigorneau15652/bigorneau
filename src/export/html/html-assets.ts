@@ -15,6 +15,38 @@ export function toBase64(bytes: Uint8Array): string {
 // data: address of some bytes.
 export const dataUri = (mime: string, bytes: Uint8Array): string => `data:${mime};base64,${toBase64(bytes)}`;
 
+// Four characters of the bytes, from an offset (the name of a chunk or of a format).
+function tag(bytes: Uint8Array, at: number): string {
+  return String.fromCharCode(bytes[at] ?? 0, bytes[at + 1] ?? 0, bytes[at + 2] ?? 0, bytes[at + 3] ?? 0);
+}
+
+// True when the file is an animated picture whose frames must not be flattened: an animated WebP (the Windows GIF panel and many sites
+// give this format even for a GIF), an animated PNG (APNG) or an animated AVIF. A GIF is always kept as it is, so it is not read here.
+export function isAnimatedImage(bytes: Uint8Array, ext: string): boolean {
+  const kind = ext.toLowerCase();
+  if (kind === `webp`) {
+    // RIFF container: after the size, "WEBP" then the chunks; the extended header VP8X carries a flag for the animation.
+    if (tag(bytes, 0) !== `RIFF` || tag(bytes, 8) !== `WEBP`) return false;
+    return tag(bytes, 12) === `VP8X` && ((bytes[20] ?? 0) & 0x02) !== 0;
+  }
+  if (kind === `png`) {
+    // The chunk acTL, before the first IDAT, announces the frames of an animated PNG.
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (bytes.length < 16 || signature.some((b, i) => bytes[i] !== b)) return false;
+    let at = 8;
+    while (at + 8 <= bytes.length) {
+      const length = ((bytes[at] << 24) | (bytes[at + 1] << 16) | (bytes[at + 2] << 8) | bytes[at + 3]) >>> 0;
+      const name = tag(bytes, at + 4);
+      if (name === `acTL`) return true;
+      if (name === `IDAT`) return false;
+      at += 12 + length;
+    }
+    return false;
+  }
+  if (kind === `avif`) return tag(bytes, 4) === `ftyp` && (tag(bytes, 8) === `avis` || tag(bytes, 8) === `msf1`);
+  return false;
+}
+
 // A picture is read as a 360 degree panorama when it is twice as wide as high and wide enough to look around in.
 export function isPanorama(width: number, height: number): boolean {
   return height > 0 && width >= 1500 && Math.abs(width / height - 2) < 0.03;
