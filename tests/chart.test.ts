@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chartBlock, chartTarget, cleanColor, defaultChart, findCharts, parseChart, parseNumber, parseTable, replaceChart, serializeChart } from "../src/chart/spec";
+import { canCombine, chartBlock, chartTarget, cleanColor, defaultChart, findCharts, parseChart, parseNumber, parseSeriesOptions, parseTable, replaceChart, serializeChart, shapeOf, sideOf, usesRightAxis } from "../src/chart/spec";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { isImageTarget } from "../src/export/image";
 import { boundedScale, formatNumber, niceScale, renderChart, valueText } from "../src/chart/render";
@@ -261,4 +261,67 @@ test(`graphique : donnees coupees au bord quand les bornes sont fixees`, () => {
   const cut = renderChart({ ...scatter, axis: { min: 0, max: 10, step: null } }, { decimal: `.` });
   assert.equal([...cut.matchAll(/<circle /g)].length, 1);
   for (const extra of [{ type: `radar` as const }, { horizontal: true }, { type: `area` as const }]) wellFormed(renderChart({ ...base, ...extra, categories: [`a`, `b`, `c`], series: [{ name: `A`, values: [5, 200, 30] }], axis: { min: 0, max: 50, step: 10 } }, { decimal: `.` }));
+});
+
+test(`graphique combine : forme et axe de chaque serie dans le bloc`, () => {
+  const source = [`type: bar`, `y2-title: Temperature`, `y2-unit: °C`, `y2-min: 0`, `y2-max: 30`, `y2-step: 10`, `series-2: line, right`, `series-3: aire, gauche`, `series-9: line, right`, `data:`, `;kWh;Temp;Surface`, `Jan;100;5;7`, `Fev;120;7;8`].join(`\n`);
+  const spec = parseChart(source);
+  assert.deepEqual([0, 1, 2].map((i) => shapeOf(spec, i)), [`bar`, `line`, `area`]);
+  assert.deepEqual([0, 1, 2].map((i) => sideOf(spec, i)), [`left`, `right`, `left`]);
+  assert.ok(usesRightAxis(spec) && canCombine(spec));
+  assert.equal(spec.y2Title, `Temperature`);
+  assert.equal(spec.y2Unit, `°C`);
+  assert.deepEqual(spec.axis2, { min: 0, max: 30, step: 10 });
+  // A line for a series that does not exist is ignored; the written block reads back the same.
+  assert.equal(spec.series.length, 3);
+  const text = serializeChart(spec);
+  assert.ok(text.includes(`series-2: line, right`) && text.includes(`series-3: area, left`) && !text.includes(`series-1`) && !text.includes(`series-9`));
+  assert.ok(text.includes(`y2-title: Temperature`) && text.includes(`y2-unit: °C`) && text.includes(`y2-min: 0`) && text.includes(`y2-step: 10`));
+  assert.equal(serializeChart(parseChart(text)), text);
+  // Words of both languages, in any order, and words that mean nothing.
+  assert.deepEqual(parseSeriesOptions(`droite, courbe`), { shape: `line`, side: `right` });
+  assert.deepEqual(parseSeriesOptions(`bars`), { shape: `bar` });
+  assert.deepEqual(parseSeriesOptions(`zzz`), {});
+});
+
+test(`graphique combine : barres toujours a gauche, et aucun melange pour les barres horizontales ou les autres types`, () => {
+  const spec = parseChart([`type: bar`, `series-1: bar, right`, `data:`, `;A;B`, `x;1;2`].join(`\n`));
+  assert.equal(sideOf(spec, 0), `left`);
+  // The right axis is not offered for horizontal bars, nor for a pie: the choices are ignored and not written.
+  const horizontal = parseChart([`type: bar`, `horizontal: true`, `series-2: line, right`, `data:`, `;A;B`, `x;1;2`].join(`\n`));
+  assert.ok(!canCombine(horizontal) && shapeOf(horizontal, 1) === `bar` && !usesRightAxis(horizontal));
+  assert.ok(!serializeChart(horizontal).includes(`series-`));
+  const svg = renderChart(horizontal, { decimal: `.` });
+  wellFormed(svg);
+  assert.ok(!svg.includes(`<circle`) && !svg.includes(`rotate(90`));
+  const pie = parseChart([`type: pie`, `series-1: line, right`, `data:`, `;A`, `x;1`, `y;2`].join(`\n`));
+  assert.ok(!canCombine(pie) && !serializeChart(pie).includes(`series-`));
+});
+
+test(`graphique combine : barres et courbe sur deux axes`, () => {
+  const spec = parseChart([`type: bar`, `values: value`, `unit: kWh`, `y2-unit: °C`, `y2-title: Temperature`, `series-2: line, right`, `data:`, `;Conso;Temp`, `Jan;2000;5`, `Fev;1500;8`, `Mar;900;14`].join(`\n`));
+  const svg = renderChart(spec, { decimal: `.` });
+  wellFormed(svg);
+  // Bars on the left axis, a line with markers on the right one, the title of the right axis turned the other way, and each unit on its numbers.
+  assert.equal([...svg.matchAll(/<circle /g)].length, 3);
+  assert.ok(svg.includes(`rotate(90`) && svg.includes(`Temperature`));
+  // A no-break space (U+00A0) separates a number from its unit.
+  assert.ok(svg.includes(`2000\u00a0kWh`) && svg.includes(`14\u00a0°C`) && !svg.includes(`14\u00a0kWh`));
+  // The two scales are independent: 14 degrees is far from the top of a scale that goes up to 2000, and the margin makes room for the right axis.
+  const without = renderChart({ ...spec, series: spec.series.map((x) => ({ ...x, side: undefined })) }, { decimal: `.` });
+  assert.ok(!without.includes(`rotate(90`));
+  const barX = (text: string): number => Math.max(...[...text.matchAll(/<rect [^>]*x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map((x) => Number(x[1]) + Number(x[2])));
+  assert.ok(barX(svg) < barX(without));
+  // The right axis follows its own bounds, and clips what goes beyond them.
+  const fixed = renderChart({ ...spec, axis2: { min: 0, max: 10, step: null } }, { decimal: `.` });
+  wellFormed(fixed);
+  assert.ok(fixed.includes(`<clipPath`));
+  // Piled bars and an area on the right axis, in grey, with the mean line on the left axis.
+  const mixed = parseChart([`type: bar`, `stacked: true`, `palette: gray`, `line: mean | Moyenne`, `series-3: area, right`, `series-4: line, left`, `data:`, `;A;B;C;D`, `x;1;2;30;4`, `y;2;3;40;5`].join(`\n`));
+  const mixedSvg = renderChart(mixed, { decimal: `,` });
+  wellFormed(mixedSvg);
+  assert.ok(mixedSvg.includes(`Moyenne`) && mixedSvg.includes(`pattern`));
+  // A line chart with one series on the right axis, and an area chart with a bar: all well formed.
+  wellFormed(renderChart(parseChart([`type: line`, `series-2: line, right`, `data:`, `;A;B`, `x;1;50`, `y;2;60`].join(`\n`)), { decimal: `.` }));
+  wellFormed(renderChart(parseChart([`type: area`, `series-2: bar`, `data:`, `;A;B`, `x;1;50`, `y;2;60`].join(`\n`)), { decimal: `.` }));
 });

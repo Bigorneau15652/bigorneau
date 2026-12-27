@@ -73,10 +73,17 @@ export function grayLine(index: number, count: number): string {
   return mixHex(GRAY_LINES[0], GRAY_LINES[1], count <= 1 ? 0 : Math.min(1, index / (count - 1)));
 }
 
+// How a series is drawn on a chart with axes, and which value axis it follows (the right axis only exists for lines and areas).
+export type SeriesShape = `bar` | `line` | `area`;
+export type SeriesSide = `left` | `right`;
+
 export interface ChartSeries {
   name: string;
   // One value per category; null for an empty cell.
   values: (number | null)[];
+  // Shape and axis chosen for this series; absent: the shape of the type of the chart, and the left axis. Only read by the charts that can mix shapes (see canCombine).
+  shape?: SeriesShape;
+  side?: SeriesSide;
 }
 
 // File of the vault that the numbers were copied from (to read them again with the Update button).
@@ -117,6 +124,10 @@ export interface ChartSpec {
   // Bounds and graduation step chosen for the axis of the values (the Y axis of a scatter chart, the rings of a radar chart), and for the X axis of a scatter chart.
   axis: ChartAxis;
   xAxis: ChartAxis;
+  // Second value axis, on the right, for the series that follow it: title, unit written after their numbers, bounds and step.
+  y2Title: string;
+  y2Unit: string;
+  axis2: ChartAxis;
   source?: ChartSource;
 }
 
@@ -208,7 +219,59 @@ export function defaultChart(): ChartSpec {
     lines: [],
     axis: noAxis(),
     xAxis: noAxis(),
+    y2Title: ``,
+    y2Unit: ``,
+    axis2: noAxis(),
   };
+}
+
+// Shape of the series of a bars, lines or areas chart that has not been given one; null for the other types.
+export function baseShape(type: ChartType): SeriesShape | null {
+  return type === `bar` || type === `line` || type === `area` ? type : null;
+}
+
+// True when the series of the chart can be drawn in different shapes and follow two value axes: bars, lines and areas, but not horizontal bars.
+export function canCombine(spec: ChartSpec): boolean {
+  return baseShape(spec.type) !== null && !(spec.type === `bar` && spec.horizontal);
+}
+
+// Shape in which the series number `index` is drawn.
+export function shapeOf(spec: ChartSpec, index: number): SeriesShape {
+  const base = baseShape(spec.type) ?? `bar`;
+  const own = spec.series[index]?.shape;
+  return canCombine(spec) && own !== undefined ? own : base;
+}
+
+// Axis that the series number `index` follows: bars are always on the left one.
+export function sideOf(spec: ChartSpec, index: number): SeriesSide {
+  return canCombine(spec) && shapeOf(spec, index) !== `bar` && spec.series[index]?.side === `right` ? `right` : `left`;
+}
+
+// True when at least one series follows the right axis.
+export function usesRightAxis(spec: ChartSpec): boolean {
+  return spec.series.some((_s, i) => sideOf(spec, i) === `right`);
+}
+
+const SHAPE_WORDS: Record<string, SeriesShape> = {
+  bar: `bar`, bars: `bar`, barre: `bar`, barres: `bar`,
+  line: `line`, lines: `line`, ligne: `line`, lignes: `line`, courbe: `line`, courbes: `line`,
+  area: `area`, areas: `area`, aire: `area`, aires: `area`,
+};
+
+const SIDE_WORDS: Record<string, SeriesSide> = {
+  left: `left`, gauche: `left`,
+  right: `right`, droite: `right`, droit: `right`,
+};
+
+// The words of a line `series-2: line, right` (a shape and an axis, in any order, in English or in French). Unknown words are ignored.
+export function parseSeriesOptions(text: string): { shape?: SeriesShape; side?: SeriesSide } {
+  const out: { shape?: SeriesShape; side?: SeriesSide } = {};
+  for (const word of text.split(/[,\s]+/)) {
+    const w = word.trim().toLowerCase();
+    if (SHAPE_WORDS[w] !== undefined) out.shape = SHAPE_WORDS[w];
+    else if (SIDE_WORDS[w] !== undefined) out.side = SIDE_WORDS[w];
+  }
+  return out;
 }
 
 // `#rgb` or `#rrggbb` becomes `#rrggbb` in lower case; anything else is refused (null).
@@ -274,6 +337,8 @@ export function parseChart(source: string): ChartSpec {
   let at = 0;
   const colors: string[] = [];
   const sourceLines: Partial<ChartSource> = {};
+  // Lines `series-N: shape, axis`, applied once the table has been read.
+  const seriesOptions = new Map<number, { shape?: SeriesShape; side?: SeriesSide }>();
   spec.colors = colors;
   for (; at < lines.length; at++) {
     const line = lines[at].trim();
@@ -282,7 +347,7 @@ export function parseChart(source: string): ChartSpec {
       at++;
       break;
     }
-    const m = /^([A-Za-z-]+)\s*:\s*(.*)$/.exec(line);
+    const m = /^([A-Za-z0-9-]+)\s*:\s*(.*)$/.exec(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const value = m[2];
@@ -311,7 +376,15 @@ export function parseChart(source: string): ChartSpec {
     else if (key === `x-min`) spec.xAxis.min = readAxisNumber(value);
     else if (key === `x-max`) spec.xAxis.max = readAxisNumber(value);
     else if (key === `x-step`) spec.xAxis = axisOf(String(spec.xAxis.min ?? ``), String(spec.xAxis.max ?? ``), value);
-    else if (key === `source`) sourceLines.path = cleanText(value);
+    else if (key === `y2-title`) spec.y2Title = cleanText(value);
+    else if (key === `y2-unit`) spec.y2Unit = cleanText(value).slice(0, 12);
+    else if (key === `y2-min`) spec.axis2.min = readAxisNumber(value);
+    else if (key === `y2-max`) spec.axis2.max = readAxisNumber(value);
+    else if (key === `y2-step`) spec.axis2 = axisOf(String(spec.axis2.min ?? ``), String(spec.axis2.max ?? ``), value);
+    else if (/^series-\d+$/.test(key)) {
+      const rank = Number(key.slice(7));
+      if (rank >= 1 && rank <= MAX_SERIES) seriesOptions.set(rank - 1, parseSeriesOptions(value));
+    } else if (key === `source`) sourceLines.path = cleanText(value);
     else if (key === `sheet`) sourceLines.sheet = cleanText(value);
     else if (key === `range`) sourceLines.range = cleanText(value);
     else if (key === `transpose`) sourceLines.transpose = readBool(value, false);
@@ -324,6 +397,12 @@ export function parseChart(source: string): ChartSpec {
     spec.categories = table.categories;
     spec.series = table.series;
   }
+  seriesOptions.forEach((options, index) => {
+    const series = spec.series[index];
+    if (!series) return;
+    if (options.shape !== undefined) series.shape = options.shape;
+    if (options.side !== undefined) series.side = options.side;
+  });
   return spec;
 }
 
@@ -379,10 +458,11 @@ export function serializeChart(spec: ChartSpec): string {
   if (spec.title !== ``) out.push(`title: ${cleanText(spec.title)}`);
   if (spec.xTitle !== ``) out.push(`x-title: ${cleanText(spec.xTitle)}`);
   if (spec.yTitle !== ``) out.push(`y-title: ${cleanText(spec.yTitle)}`);
+  const combine = canCombine(spec);
   if (spec.type === `bar`) {
     out.push(`horizontal: ${spec.horizontal}`);
     out.push(`stacked: ${spec.stacked}`);
-  } else if (spec.type === `area`) out.push(`stacked: ${spec.stacked}`);
+  } else if (spec.type === `area` || (combine && spec.series.some((_s, i) => shapeOf(spec, i) !== `line`))) out.push(`stacked: ${spec.stacked}`);
   out.push(`values: ${spec.valueMode}`);
   out.push(`legend: ${spec.legend}`);
   out.push(`palette: ${spec.palette}`);
@@ -394,6 +474,17 @@ export function serializeChart(spec: ChartSpec): string {
   if (hasAxes(spec.type) || spec.type === `scatter`) for (const line of spec.lines.slice(0, MAX_LINES)) out.push(`line: ${lineText(line)}`);
   if (hasAxes(spec.type) || spec.type === `scatter` || spec.type === `radar`) out.push(...axisLines(``, spec.axis));
   if (spec.type === `scatter`) out.push(...axisLines(`x-`, spec.xAxis));
+  if (combine) {
+    // Shape and axis of the series that differ from the ones of the chart.
+    spec.series.forEach((_s, i) => {
+      const shape = shapeOf(spec, i);
+      const side = sideOf(spec, i);
+      if (shape !== baseShape(spec.type) || side === `right`) out.push(`series-${i + 1}: ${shape}, ${side}`);
+    });
+    if (spec.y2Title.trim() !== ``) out.push(`y2-title: ${cleanText(spec.y2Title)}`);
+    if (spec.y2Unit.trim() !== ``) out.push(`y2-unit: ${cleanText(spec.y2Unit).slice(0, 12)}`);
+    out.push(...axisLines(`y2-`, spec.axis2));
+  }
   if (spec.colors.some((c) => cleanColor(c) !== null)) out.push(`colors: ${spec.colors.map((c) => cleanColor(c) ?? ``).join(`, `)}`);
   if (spec.source) {
     out.push(`source: ${cleanText(spec.source.path)}`);
