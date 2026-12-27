@@ -1,6 +1,6 @@
 // Drawing of a chart as an SVG picture (a text), from the model of src/chart/spec.ts. The same picture is shown in the note, in the
 // preview of the export, in the PDF (drawn as a picture) and in the HTML page. This file does not depend on Obsidian.
-import { axisIsSet, ChartAxis, ChartLine, ChartSpec, grayLine, isSliceChart, parseNumber, seriesColor, ValueMode } from "./spec";
+import { axisIsSet, ChartAxis, ChartLine, ChartSpec, grayLine, isSliceChart, parseNumber, seriesColor, shapeOf, sideOf, ValueMode } from "./spec";
 
 const FONT = `font-family="Helvetica, Arial, sans-serif"`;
 const TEXT = `#222222`;
@@ -275,73 +275,86 @@ function frame(inner: string, width: number, height: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="${width}" height="${height}" rx="6" fill="#ffffff"/>${inner}</svg>`;
 }
 
-// Chart drawn on axes: bars, or lines.
+// Chart drawn on axes: bars, lines and areas, alone or mixed, on one value axis or on two (a second axis on the right for lines and areas).
 function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
   const W = spec.width;
   const H = spec.height;
   const dec = opts.decimal ?? `.`;
   const horizontal = spec.type === `bar` && spec.horizontal;
-  const stacked = (spec.type === `bar` || spec.type === `area`) && spec.stacked;
   const n = spec.categories.length;
   const m = spec.series.length;
   const gray = spec.palette === `gray`;
   const { paints, defs } = paintsOf(spec, m);
+  // Shape and axis of every series (the ones of the type of the chart unless the person chose others).
+  const shapes = spec.series.map((_s, i) => shapeOf(spec, i));
+  const sides = spec.series.map((_s, i) => sideOf(spec, i));
+  const rightUsed = sides.includes(`right`);
+  const indexes = spec.series.map((_s, i) => i);
+  const leftIdx = indexes.filter((i) => sides[i] === `left`);
+  // Series that pile up when the chart is stacked: the bars together, and the areas of one axis together. Lines never pile up.
+  const piles = (si: number): boolean => spec.stacked && shapes[si] !== `line`;
+  const pileKey = (si: number): string => `${shapes[si]}-${sides[si]}`;
+  const filled = (values: (number | null)[]): number[] => values.filter((v): v is number => v !== null);
 
-  // Range of the values.
-  let lo = 0;
-  let hi = 0;
-  if (stacked) {
-    for (let c = 0; c < n; c++) {
-      let pos = 0;
-      let neg = 0;
-      for (const s of spec.series) {
-        const v = s.values[c] ?? 0;
-        if (v >= 0) pos += v;
-        else neg += v;
-      }
-      hi = Math.max(hi, pos);
-      lo = Math.min(lo, neg);
-    }
-  } else {
-    for (const s of spec.series) {
-      for (const v of s.values) {
-        if (v === null) continue;
-        hi = Math.max(hi, v);
-        lo = Math.min(lo, v);
-      }
+  // Range of the values of each axis.
+  const lo = { left: 0, right: 0 };
+  const hi = { left: 0, right: 0 };
+  const grow = (side: `left` | `right`, v: number): void => {
+    hi[side] = Math.max(hi[side], v);
+    lo[side] = Math.min(lo[side], v);
+  };
+  for (let c = 0; c < n; c++) {
+    const pos = new Map<string, number>();
+    const neg = new Map<string, number>();
+    spec.series.forEach((s, si) => {
+      const v = s.values[c];
+      if (piles(si)) {
+        const key = pileKey(si);
+        if ((v ?? 0) >= 0) pos.set(key, (pos.get(key) ?? 0) + (v ?? 0));
+        else neg.set(key, (neg.get(key) ?? 0) + (v as number));
+      } else if (v !== null && v !== undefined) grow(sides[si], v);
+    });
+    for (const key of new Set([...pos.keys(), ...neg.keys()])) {
+      const side = key.endsWith(`right`) ? `right` : `left`;
+      grow(side, pos.get(key) ?? 0);
+      grow(side, neg.get(key) ?? 0);
     }
   }
-  if (spec.type === `line`) {
-    // A line chart does not have to start at zero when all the values are far from it.
-    const all = spec.series.flatMap((s) => s.values).filter((v): v is number => v !== null);
-    if (all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > (Math.max(...all) - Math.min(...all)) * 1.5) lo = Math.min(...all);
+  for (const side of [`left`, `right`] as const) {
+    // An axis that only serves lines does not have to start at zero when all the values are far from it.
+    const own = indexes.filter((i) => sides[i] === side);
+    if (own.length === 0 || own.some((i) => shapes[i] !== `line`)) continue;
+    const all = own.flatMap((i) => filled(spec.series[i].values));
+    if (all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > (Math.max(...all) - Math.min(...all)) * 1.5) lo[side] = Math.min(...all);
   }
-  // Numbers that a mean line averages: every value, or the total of each category for stacked charts.
-  const lineNumbers = stacked
-    ? spec.categories.map((_c, c) => spec.series.reduce((sum, x) => sum + (x.values[c] ?? 0), 0))
-    : spec.series.flatMap((x) => x.values).filter((v): v is number => v !== null);
+  // Numbers that a mean line averages: every value of the left axis, or the total of each category for the piled series.
+  const piled = leftIdx.filter(piles);
+  const lineNumbers = piled.length > 0 ? spec.categories.map((_c, c) => piled.reduce((sum, i) => sum + (spec.series[i].values[c] ?? 0), 0)) : leftIdx.flatMap((i) => filled(spec.series[i].values));
   // The scale holds the threshold lines too.
   for (const line of spec.lines) {
     const v = lineValue(line, lineNumbers);
     if (v === null) continue;
-    hi = Math.max(hi, v);
-    lo = Math.min(lo, v);
+    grow(`left`, v);
   }
   const fixedAxis = axisIsSet(spec.axis);
-  const scale = boundedScale(lo, hi, spec.axis);
+  const scale = boundedScale(lo.left, hi.left, spec.axis);
+  const scale2 = rightUsed ? boundedScale(lo.right, hi.right, spec.axis2) : scale;
+  const fixedAny = fixedAxis || (rightUsed && axisIsSet(spec.axis2));
   const tickLabels = scale.ticks.map((t) => formatNumber(t, dec));
-  // Total of each category (for the percentages).
-  const totals = spec.categories.map((_c, c) => spec.series.reduce((sum, s) => sum + Math.abs(s.values[c] ?? 0), 0));
+  const tickLabels2 = scale2.ticks.map((t) => formatNumber(t, dec));
+  // Total of each category (for the percentages), over the series of the left axis.
+  const totals = spec.categories.map((_c, c) => leftIdx.reduce((sum, i) => sum + Math.abs(spec.series[i].values[c] ?? 0), 0));
 
   // Margins.
   const labelSize = 12;
   const legendInfo = m > 1 ? legendBox(spec, spec.series.map((s) => s.name), paints) : NO_LEGEND;
   const maxCat = Math.max(0, ...spec.categories.map((c) => textWidth(c, labelSize)));
   const maxTick = Math.max(0, ...tickLabels.map((t) => textWidth(t, labelSize)));
+  const maxTick2 = rightUsed ? Math.max(0, ...tickLabels2.map((t) => textWidth(t, labelSize))) : 0;
   let left = 14 + (horizontal ? Math.min(150, maxCat) : maxTick) + (spec.yTitle !== `` ? 20 : 0) + legendInfo.left;
   let bottom = 16 + (spec.xTitle !== `` ? 20 : 0) + legendInfo.bottom;
   const top = (spec.valueMode !== `none` ? 22 : 14) + legendInfo.top;
-  const right = 18 + legendInfo.right;
+  const right = 18 + legendInfo.right + (rightUsed ? 6 + maxTick2 + (spec.y2Title !== `` ? 22 : 0) : 0);
   let rotate = false;
   if (!horizontal) {
     const band = (W - left - right) / Math.max(1, n);
@@ -359,13 +372,19 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
   let svg = defs;
   // Position of a value on the value axis, without any cut (lines and areas leave the frame, and the clip below stops them at its edge).
   const vRaw = (v: number): number => (horizontal ? x0 + ((v - scale.min) / (scale.max - scale.min)) * (x1 - x0) : y1 - ((v - scale.min) / (scale.max - scale.min)) * (y1 - y0));
+  const vRaw2 = (v: number): number => y1 - ((v - scale2.min) / (scale2.max - scale2.min)) * (y1 - y0);
+  const rawOn = (v: number, side: `left` | `right`): number => (side === `right` ? vRaw2(v) : vRaw(v));
   // Same position, kept inside the frame: a bar that is too long stops at the edge.
   const vPos = (v: number): number => vRaw(Math.min(scale.max, Math.max(scale.min, v)));
-  const inRange = (v: number): boolean => v >= scale.min - 1e-9 && v <= scale.max + 1e-9;
-  // Lines and areas are clipped to the frame when the person fixed the bounds of the axis.
+  const vPos2 = (v: number): number => vRaw2(Math.min(scale2.max, Math.max(scale2.min, v)));
+  const inRange = (v: number, side: `left` | `right`): boolean => {
+    const sc = side === `right` ? scale2 : scale;
+    return v >= sc.min - 1e-9 && v <= sc.max + 1e-9;
+  };
+  // Lines and areas are clipped to the frame when the person fixed the bounds of an axis.
   const clipId = `mmw-clip-${r(x0)}-${r(y0)}-${r(x1)}-${r(y1)}`.replace(/\./g, `_`);
-  const clipped = (content: string): string => (fixedAxis && content !== `` ? `<g clip-path="url(#${clipId})">${content}</g>` : content);
-  if (fixedAxis) svg += `<clipPath id="${clipId}"><rect x="${r(x0)}" y="${r(y0)}" width="${r(x1 - x0)}" height="${r(y1 - y0)}"/></clipPath>`;
+  const clipped = (content: string): string => (fixedAny && content !== `` ? `<g clip-path="url(#${clipId})">${content}</g>` : content);
+  if (fixedAny) svg += `<clipPath id="${clipId}"><rect x="${r(x0)}" y="${r(y0)}" width="${r(x1 - x0)}" height="${r(y1 - y0)}"/></clipPath>`;
 
   // Grid and value axis.
   scale.ticks.forEach((t, i) => {
@@ -378,6 +397,13 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
   });
   svg += `<line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y1}" stroke="${AXIS}"/>`;
   if (!horizontal) svg += `<line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="${AXIS}"/>`;
+  // Second value axis, on the right: its graduations and its line (the grid follows the left axis only).
+  if (rightUsed) {
+    scale2.ticks.forEach((t, i) => {
+      svg += label(x1 + 6, vPos2(t) + 4, tickLabels2[i], labelSize, `start`, MUTED);
+    });
+    svg += `<line x1="${x1}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${AXIS}"/>`;
+  }
 
   // Categories.
   const band = (horizontal ? y1 - y0 : x1 - x0) / Math.max(1, n);
@@ -389,23 +415,60 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
     else svg += label(p, y1 + 16, shorten(c, labelSize, band - 4), labelSize, `middle`);
   });
 
-  const shown = (v: number, c: number): string => valueText(spec.valueMode, v, totals[c], dec, styleOf(spec));
-  const valueLabel = (v: number, c: number, cx: number, cy: number, anchor: `start` | `middle` | `end`): string => label(cx, cy, shown(v, c), 11, anchor, MUTED);
+  // Text of a number shown on the chart: the unit of the series of the right axis is its own, and a percentage means nothing there.
+  const shown = (v: number, c: number, side: `left` | `right` = `left`): string => (side === `right` ? valueText(spec.valueMode === `none` ? `none` : `value`, v, 0, dec, { unit: spec.y2Unit, decimals: spec.decimals }) : valueText(spec.valueMode, v, totals[c], dec, styleOf(spec)));
+  const valueLabel = (v: number, c: number, cx: number, cy: number, anchor: `start` | `middle` | `end`, side: `left` | `right` = `left`, extra = ``): string => label(cx, cy, shown(v, c, side), 11, anchor, MUTED, extra);
   // Labels inside a filled shape: white on a colour, dark with a white halo on a hatched fill.
   const insideLabel = (v: number, c: number, cx: number, cy: number, paint: Paint): string => (gray ? label(cx, cy, shown(v, c), 11, `middle`, TEXT, ` stroke="#ffffff" stroke-width="3" paint-order="stroke" font-weight="bold"`) : label(cx, cy, shown(v, c), 11, `middle`, inkOn(paint.fill)));
 
-  if (spec.type === `bar`) {
+  // Height of a point: its value, or its value on top of the series below it when the series pile up.
+  const stackedTop = (si: number, c: number, v: number): number => (piles(si) ? indexes.slice(0, si).filter((k) => piles(k) && pileKey(k) === pileKey(si)).reduce((sum, k) => sum + (spec.series[k].values[c] ?? 0), 0) + v : v);
+
+  // Areas first: each series is a filled surface between its line and the zero line (or the top of the series below it when piled).
+  const below = new Map<string, number[]>();
+  indexes
+    .filter((si) => shapes[si] === `area`)
+    .forEach((si) => {
+      const s = spec.series[si];
+      const key = pileKey(si);
+      const under = below.get(key) ?? spec.categories.map(() => 0);
+      below.set(key, under);
+      const lower = spec.stacked ? [...under] : spec.categories.map(() => 0);
+      const upper = spec.categories.map((_c, c) => (s.values[c] === null || s.values[c] === undefined ? null : lower[c] + (s.values[c] as number)));
+      let c = 0;
+      while (c < n) {
+        if (upper[c] === null) {
+          c++;
+          continue;
+        }
+        const start = c;
+        while (c < n && upper[c] !== null) c++;
+        const upperPoints: string[] = [];
+        const lowerPoints: string[] = [];
+        for (let k = start; k < c; k++) {
+          upperPoints.push(`${r(catCenter(k))} ${r(rawOn(upper[k] as number, sides[si]))}`);
+          lowerPoints.unshift(`${r(catCenter(k))} ${r(rawOn(lower[k], sides[si]))}`);
+        }
+        const opacity = gray ? `` : ` fill-opacity="0.55"`;
+        svg += clipped(`<path d="M ${upperPoints.join(` L `)} L ${lowerPoints.join(` L `)} Z" fill="${paints[si].fill}"${opacity} stroke="none"/>`);
+      }
+      if (spec.stacked) s.values.forEach((v, k) => (under[k] += v ?? 0));
+    });
+
+  // Bars: side by side, or piled up, always on the left axis.
+  const barIdx = indexes.filter((si) => shapes[si] === `bar`);
+  if (barIdx.length > 0) {
     const groupW = band * 0.74;
-    const barW = stacked ? groupW : groupW / Math.max(1, m);
+    const barW = spec.stacked ? groupW : groupW / Math.max(1, barIdx.length);
     for (let c = 0; c < n; c++) {
       let pos = 0;
       let neg = 0;
-      spec.series.forEach((s, si) => {
-        const v = s.values[c];
+      barIdx.forEach((si, rank) => {
+        const v = spec.series[si].values[c];
         if (v === null || v === undefined) return;
         let a: number;
         let b: number;
-        if (stacked) {
+        if (spec.stacked) {
           if (v >= 0) {
             a = pos;
             b = pos + v;
@@ -419,50 +482,28 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
           a = 0;
           b = v;
         }
-        const along = catCenter(c) - groupW / 2 + (stacked ? 0 : si * barW);
+        const along = catCenter(c) - groupW / 2 + (spec.stacked ? 0 : rank * barW);
         const p0 = vPos(Math.min(a, b));
         const p1 = vPos(Math.max(a, b));
         const lowEdge = Math.min(p0, p1);
         const size = Math.abs(p1 - p0);
-        const thick = barW - (stacked ? 0 : 1);
+        const thick = barW - (spec.stacked ? 0 : 1);
         const edge = gray ? ` stroke="#222222" stroke-width="0.8"` : ``;
         svg += horizontal ? `<rect x="${r(lowEdge)}" y="${r(along)}" width="${r(size)}" height="${r(thick)}" fill="${paints[si].fill}"${edge}/>` : `<rect x="${r(along)}" y="${r(lowEdge)}" width="${r(thick)}" height="${r(size)}" fill="${paints[si].fill}"${edge}/>`;
         if (spec.valueMode !== `none`) {
-          if (stacked) svg += horizontal ? insideLabel(v, c, lowEdge + size / 2, along + barW / 2 + 4, paints[si]) : insideLabel(v, c, along + barW / 2, lowEdge + size / 2 + 4, paints[si]);
+          if (spec.stacked) svg += horizontal ? insideLabel(v, c, lowEdge + size / 2, along + barW / 2 + 4, paints[si]) : insideLabel(v, c, along + barW / 2, lowEdge + size / 2 + 4, paints[si]);
           else svg += horizontal ? valueLabel(v, c, v >= 0 ? lowEdge + size + 4 : lowEdge - 4, along + barW / 2 + 4, v >= 0 ? `start` : `end`) : valueLabel(v, c, along + barW / 2, v >= 0 ? lowEdge - 4 : lowEdge + size + 12, `middle`);
         }
       });
     }
-  } else {
-    // Height of a point: its value, or its value on top of the series below it for stacked areas.
-    const stackedTop = (si: number, c: number, v: number): number => (stacked ? spec.series.slice(0, si).reduce((sum, other) => sum + (other.values[c] ?? 0), 0) + v : v);
-    // Areas: each series is a filled surface between its line and the zero line (or the top of the series below it when stacked).
-    if (spec.type === `area`) {
-      const below: number[] = spec.categories.map(() => 0);
-      spec.series.forEach((s, si) => {
-        const lower = stacked ? [...below] : spec.categories.map(() => 0);
-        const upper = spec.categories.map((_c, c) => (s.values[c] === null || s.values[c] === undefined ? null : lower[c] + s.values[c]));
-        let c = 0;
-        while (c < n) {
-          if (upper[c] === null) {
-            c++;
-            continue;
-          }
-          const start = c;
-          while (c < n && upper[c] !== null) c++;
-          const upperPoints: string[] = [];
-          const lowerPoints: string[] = [];
-          for (let k = start; k < c; k++) {
-            upperPoints.push(`${r(catCenter(k))} ${r(vRaw(upper[k] as number))}`);
-            lowerPoints.unshift(`${r(catCenter(k))} ${r(vRaw(lower[k]))}`);
-          }
-          const opacity = gray ? `` : ` fill-opacity="0.55"`;
-          svg += clipped(`<path d="M ${upperPoints.join(` L `)} L ${lowerPoints.join(` L `)} Z" fill="${paints[si].fill}"${opacity} stroke="none"/>`);
-        }
-        if (stacked) s.values.forEach((v, k) => (below[k] += v ?? 0));
-      });
-    }
-    spec.series.forEach((s, si) => {
+  }
+
+  // Lines, and the outline of the areas, on top: path, markers (lines only) and labels.
+  indexes
+    .filter((si) => shapes[si] !== `bar`)
+    .forEach((si) => {
+      const s = spec.series[si];
+      const side = sides[si];
       let path = ``;
       let pen = false;
       s.values.forEach((v, c) => {
@@ -470,27 +511,31 @@ function drawAxes(spec: ChartSpec, opts: RenderOptions): string {
           pen = false;
           return;
         }
-        path += `${pen ? `L` : `M`} ${r(catCenter(c))} ${r(vRaw(stackedTop(si, c, v)))} `;
+        path += `${pen ? `L` : `M`} ${r(catCenter(c))} ${r(rawOn(stackedTop(si, c, v), side))} `;
         pen = true;
       });
       const dash = paints[si].dash !== `` ? ` stroke-dasharray="${paints[si].dash}"` : ``;
       if (path !== ``) svg += clipped(`<path d="${path.trim()}" fill="none" stroke="${paints[si].stroke}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"${dash}/>`);
       s.values.forEach((v, c) => {
         if (v === null) return;
-        const top = stackedTop(si, c, v);
+        const topValue = stackedTop(si, c, v);
         // A point beyond the fixed bounds has no marker and no label: it is cut at the edge.
-        if (!inRange(top)) return;
-        const y = vRaw(top);
-        if (spec.type === `line`) svg += `<circle cx="${r(catCenter(c))}" cy="${r(y)}" r="3.5" fill="${paints[si].stroke}" stroke="#ffffff" stroke-width="1"/>`;
-        if (spec.valueMode !== `none`) svg += valueLabel(v, c, catCenter(c), y - 8, `middle`);
+        if (!inRange(topValue, side)) return;
+        const y = rawOn(topValue, side);
+        if (shapes[si] === `line`) svg += `<circle cx="${r(catCenter(c))}" cy="${r(y)}" r="3.5" fill="${paints[si].stroke}" stroke="#ffffff" stroke-width="1"/>`;
+        // Where bars and lines are mixed, a number of a line can fall on a bar: a white halo keeps it readable.
+        if (spec.valueMode !== `none`) svg += valueLabel(v, c, catCenter(c), y - 8, `middle`, side, barIdx.length > 0 ? ` stroke="#ffffff" stroke-width="3" paint-order="stroke"` : ``);
       });
     });
-  }
 
   // Threshold lines, titles of the axes, and legend.
   svg += drawLines(spec, lineNumbers, vPos, { x0, x1, y0, y1 }, horizontal, dec, fixedAxis ? scale : undefined);
   if (spec.xTitle !== ``) svg += label((x0 + x1) / 2, H - legendInfo.bottom - 6, shorten(spec.xTitle, 13, x1 - x0), 13, `middle`, TEXT, ` font-weight="bold"`);
   if (spec.yTitle !== ``) svg += label(14 + legendInfo.left, (y0 + y1) / 2, shorten(spec.yTitle, 13, y1 - y0), 13, `middle`, TEXT, ` font-weight="bold" transform="rotate(-90 ${14 + legendInfo.left} ${r((y0 + y1) / 2)})"`);
+  if (rightUsed && spec.y2Title !== ``) {
+    const titleX = x1 + 6 + maxTick2 + 14;
+    svg += label(titleX, (y0 + y1) / 2, shorten(spec.y2Title, 13, y1 - y0), 13, `middle`, TEXT, ` font-weight="bold" transform="rotate(90 ${r(titleX)} ${r((y0 + y1) / 2)})"`);
+  }
   return svg + legendInfo.svg;
 }
 

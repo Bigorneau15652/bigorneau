@@ -3214,3 +3214,14 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
     grid-template-columns: 1fr;
   }
 }
+
+/* Shape and axis of a series, under its name in the table of the chart editor. */
+.mmw-chart-choices {
+  margin-top: 3px;
+}
+
+.mmw-chart-mini {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--font-ui-smaller);
+}

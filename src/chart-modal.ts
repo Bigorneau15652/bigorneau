@@ -2,7 +2,7 @@
 // is opened by the Charts module, which gives it the Obsidian module: this file imports Obsidian only for its types.
 import type { App } from "obsidian";
 import { renderChart } from "./chart/render";
-import { CHART_PALETTES, CHART_TYPES, ChartLine, ChartPalette, ChartSource, ChartSpec, ChartType, clampSize, cleanColor, cleanText, DEFAULT_HEIGHT, DEFAULT_WIDTH, hasAxes, isSliceChart, LEGEND_POSITIONS, LegendPosition, lineText, MAX_CATEGORIES, MAX_DECIMALS, MAX_HEIGHT, MAX_LINES, MAX_SERIES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, parseLine, parseNumber, parseTable, axisOf, seriesColor, ValueMode, VALUE_MODES } from "./chart/spec";
+import { baseShape, canCombine, CHART_PALETTES, CHART_TYPES, ChartLine, ChartPalette, ChartSource, ChartSpec, ChartType, clampSize, cleanColor, cleanText, DEFAULT_HEIGHT, DEFAULT_WIDTH, hasAxes, isSliceChart, LEGEND_POSITIONS, LegendPosition, lineText, MAX_CATEGORIES, MAX_DECIMALS, MAX_HEIGHT, MAX_LINES, MAX_SERIES, MAX_WIDTH, MIN_HEIGHT, MIN_WIDTH, parseLine, parseNumber, parseTable, axisOf, seriesColor, SeriesShape, SeriesSide, shapeOf, sideOf, usesRightAxis, ValueMode, VALUE_MODES } from "./chart/spec";
 import { readSpreadsheet, Sheet, SpreadsheetError, SPREADSHEET_EXT, tableOfSheet } from "./chart/spreadsheet";
 import { appendSvgDocument } from "./dom";
 import type { HelpLang } from "./help";
@@ -99,6 +99,19 @@ const TEXTS = {
   xAxisMax: { fr: `Axe horizontal : maximum`, en: `Horizontal axis: maximum` },
   xAxisStep: { fr: `Axe horizontal : pas des graduations`, en: `Horizontal axis: step of the graduations` },
   axisHelp: { fr: `Laissez vide pour un réglage automatique. Une donnée qui dépasse le minimum ou le maximum est coupée au bord du graphique, comme dans un tableur.`, en: `Leave empty for an automatic setting. A value beyond the minimum or the maximum is cut at the edge of the chart, as in a spreadsheet.` },
+  seriesShape: { fr: `Forme de la série`, en: `Shape of the series` },
+  seriesSide: { fr: `Axe que suit la série`, en: `Axis that the series follows` },
+  shapeBar: { fr: `Barres`, en: `Bars` },
+  shapeLine: { fr: `Courbe`, en: `Line` },
+  shapeArea: { fr: `Aire`, en: `Area` },
+  sideLeft: { fr: `Axe de gauche`, en: `Left axis` },
+  sideRight: { fr: `Axe de droite`, en: `Right axis` },
+  comboHelp: { fr: `Chaque série peut être dessinée en barres, en courbe ou en aire. Elle suit l'axe de gauche ou celui de droite (les barres suivent toujours l'axe de gauche). Les lignes de seuil et de moyenne suivent l'axe de gauche.`, en: `Each series can be drawn as bars, as a line or as an area. It follows the left axis or the right one (bars always follow the left axis). Threshold and mean lines follow the left axis.` },
+  y2Title: { fr: `Titre de l'axe de droite`, en: `Title of the right axis` },
+  y2Unit: { fr: `Axe de droite : unité après les nombres`, en: `Right axis: unit after the numbers` },
+  y2Min: { fr: `Axe de droite : minimum`, en: `Right axis: minimum` },
+  y2Max: { fr: `Axe de droite : maximum`, en: `Right axis: maximum` },
+  y2Step: { fr: `Axe de droite : pas des graduations`, en: `Right axis: step of the graduations` },
   linesHelp: { fr: `Écrivez une valeur puis, si vous le souhaitez, un nom après une barre verticale, par exemple 50 | Objectif. Le mot moyenne trace la moyenne des données, par exemple moyenne | Moyenne 2024.`, en: `Write a value then, if you wish, a name after a vertical bar, for example 50 | Target. The word mean draws the mean of the data, for example mean | Mean 2024.` },
 } as const;
 
@@ -160,6 +173,14 @@ interface State {
   xMin: string;
   xMax: string;
   xStep: string;
+  // Shape and axis of each series (an empty shape follows the type of the chart), and the right axis.
+  shapes: string[];
+  sides: SeriesSide[];
+  y2Title: string;
+  y2Unit: string;
+  y2Min: string;
+  y2Max: string;
+  y2Step: string;
 }
 
 function fromSpec(spec: ChartSpec): State {
@@ -190,6 +211,13 @@ function fromSpec(spec: ChartSpec): State {
     xMin: spec.xAxis.min === null ? `` : String(spec.xAxis.min),
     xMax: spec.xAxis.max === null ? `` : String(spec.xAxis.max),
     xStep: spec.xAxis.step === null ? `` : String(spec.xAxis.step),
+    shapes: spec.series.map((s) => s.shape ?? ``),
+    sides: spec.series.map((s) => s.side ?? `left`),
+    y2Title: spec.y2Title,
+    y2Unit: spec.y2Unit,
+    y2Min: spec.axis2.min === null ? `` : String(spec.axis2.min),
+    y2Max: spec.axis2.max === null ? `` : String(spec.axis2.max),
+    y2Step: spec.axis2.step === null ? `` : String(spec.axis2.step),
   };
 }
 
@@ -212,6 +240,8 @@ function toSpec(st: State): ChartSpec {
         const n = parseNumber(st.cells[i]?.[s] ?? ``);
         return n === null || Number.isNaN(n) ? null : n;
       }),
+      ...(st.shapes[s] === `bar` || st.shapes[s] === `line` || st.shapes[s] === `area` ? { shape: st.shapes[s] as SeriesShape } : {}),
+      ...(st.sides[s] === `right` ? { side: `right` as SeriesSide } : {}),
     })),
     colors: [...st.colors],
     width: clampSize(Number(st.width), MIN_WIDTH, MAX_WIDTH, DEFAULT_WIDTH),
@@ -225,6 +255,9 @@ function toSpec(st: State): ChartSpec {
       .slice(0, MAX_LINES),
     axis: axisOf(st.axisMin, st.axisMax, st.axisStep),
     xAxis: axisOf(st.xMin, st.xMax, st.xStep),
+    y2Title: cleanText(st.y2Title),
+    y2Unit: cleanText(st.y2Unit).slice(0, 12),
+    axis2: axisOf(st.y2Min, st.y2Max, st.y2Step),
     ...(st.source ? { source: { ...st.source } } : {}),
   };
 }
@@ -391,11 +424,49 @@ export function openChartEditor(deps: ChartEditorDeps): void {
         }
         box.createDiv({ cls: `mmw-chart-help`, text: tr(`axisHelp`) });
       }
+      // Right axis: only when a series follows it.
+      if (usesRightAxis(toSpec(this.st))) {
+        this.textField(box, `y2Title`, this.st.y2Title, (v) => (this.st.y2Title = v));
+        this.textField(box, `y2Unit`, this.st.y2Unit, (v) => (this.st.y2Unit = v));
+        this.axisField(box, `y2Min`, this.st.y2Min, (v) => (this.st.y2Min = v));
+        this.axisField(box, `y2Max`, this.st.y2Max, (v) => (this.st.y2Max = v));
+        this.axisField(box, `y2Step`, this.st.y2Step, (v) => (this.st.y2Step = v));
+      }
       this.select(box, `legend`, LEGEND_POSITIONS.map((id) => [id, LEGEND_NAMES[id][lang]]), this.st.legend, (v) => (this.st.legend = v as LegendPosition));
       const checks = box.createDiv({ cls: `mmw-chart-checks` });
       if (hasAxes(this.st.type) || this.st.type === `radar`) this.check(checks, `grid`, this.st.showGrid, (v) => (this.st.showGrid = v));
       if (this.st.type === `bar`) this.check(checks, `horizontal`, this.st.horizontal, (v) => (this.st.horizontal = v));
-      if (this.st.type === `bar` || this.st.type === `area`) this.check(checks, `stacked`, this.st.stacked, (v) => (this.st.stacked = v));
+      const spec = toSpec(this.st);
+      if (this.st.type === `bar` || this.st.type === `area` || (canCombine(spec) && spec.series.some((_s, i) => shapeOf(spec, i) !== `line`))) this.check(checks, `stacked`, this.st.stacked, (v) => (this.st.stacked = v));
+    }
+
+    // Shape and axis of one series, under its name: the shape shown is the one drawn (the type of the chart unless another was chosen), and the
+    // axis is only offered for a line or an area, since bars always follow the left axis.
+    private seriesChoices(parent: HTMLElement, index: number): void {
+      const spec = toSpec(this.st);
+      const row = parent.createDiv({ cls: `mmw-chart-cell mmw-chart-choices` });
+      const shape = row.createEl(`select`, { cls: `dropdown mmw-chart-mini`, attr: { title: tr(`seriesShape`) } });
+      const names: [SeriesShape, TextId][] = [[`bar`, `shapeBar`], [`line`, `shapeLine`], [`area`, `shapeArea`]];
+      for (const [key, id] of names) shape.createEl(`option`, { attr: { value: key }, text: tr(id) });
+      const current = shapeOf(spec, index);
+      shape.value = current;
+      shape.addEventListener(`change`, () => {
+        // The shape of the type of the chart is not stored: the series follows the type when it changes.
+        this.st.shapes[index] = shape.value === baseShape(this.st.type) ? `` : shape.value;
+        this.renderTable();
+        this.renderOptions();
+        this.refresh();
+      });
+      if (current === `bar`) return;
+      const side = row.createEl(`select`, { cls: `dropdown mmw-chart-mini`, attr: { title: tr(`seriesSide`) } });
+      side.createEl(`option`, { attr: { value: `left` }, text: tr(`sideLeft`) });
+      side.createEl(`option`, { attr: { value: `right` }, text: tr(`sideRight`) });
+      side.value = sideOf(spec, index);
+      side.addEventListener(`change`, () => {
+        this.st.sides[index] = side.value === `right` ? `right` : `left`;
+        this.renderOptions();
+        this.refresh();
+      });
     }
 
     // Round colour button of a series or a slice. The black and white style has hatched fills: no colour to choose.
@@ -419,6 +490,7 @@ export function openChartEditor(deps: ChartEditorDeps): void {
       const scatter = this.st.type === `scatter`;
       const seriesShown = pie ? 1 : this.st.names.length;
       const colorCount = pie ? this.st.categories.length : this.st.names.length;
+      const combine = canCombine(toSpec(this.st));
       const table = box.createEl(`table`, { cls: `mmw-chart-grid` });
       const head = table.createEl(`thead`).createEl(`tr`);
       head.createEl(`th`, { text: tr(pie ? `sliceHead` : scatter ? `xHead` : `category`) });
@@ -439,11 +511,15 @@ export function openChartEditor(deps: ChartEditorDeps): void {
             x.addEventListener(`click`, () => {
               this.st.names.splice(s, 1);
               this.st.colors.splice(s, 1);
+              this.st.shapes.splice(s, 1);
+              this.st.sides.splice(s, 1);
               for (const row of this.st.cells) row.splice(s, 1);
               this.renderTable();
+              this.renderOptions();
               this.refresh();
             });
           }
+          if (combine) this.seriesChoices(th, s);
         }
         // A plus sign at the end of the header adds a series.
         const plusCell = head.createEl(`th`);
@@ -451,6 +527,8 @@ export function openChartEditor(deps: ChartEditorDeps): void {
           const plus = plusCell.createEl(`button`, { cls: `mmw-chart-plus`, text: `+`, attr: { type: `button`, title: tr(`addSeries`) } });
           plus.addEventListener(`click`, () => {
             this.st.names.push(``);
+            this.st.shapes.push(``);
+            this.st.sides.push(`left`);
             for (const row of this.st.cells) row.push(``);
             this.renderTable();
             this.refresh();
@@ -497,6 +575,7 @@ export function openChartEditor(deps: ChartEditorDeps): void {
           });
         }
       });
+      if (combine) box.createDiv({ cls: `mmw-chart-help`, text: tr(`comboHelp`) });
       // A plus sign under the rows adds a category (a slice for a pie chart).
       if (this.st.categories.length < MAX_CATEGORIES) {
         const plus = box.createEl(`button`, { cls: `mmw-chart-plus`, text: `+`, attr: { type: `button`, title: tr(pie ? `addSlice` : `addRow`) } });
@@ -638,7 +717,9 @@ export function openChartEditor(deps: ChartEditorDeps): void {
       this.st.categories = table.categories;
       this.st.names = table.series.map((x) => x.name);
       this.st.cells = table.categories.map((_c, i) => table.series.map((x) => (x.values[i] === null || x.values[i] === undefined ? `` : String(x.values[i]).replace(`.`, decimal))));
+      this.alignSeriesChoices();
       this.renderTable();
+      this.renderOptions();
       this.refresh();
       this.say(table.truncated ? tr(`importCut`) : tr(`importDone`));
     }
@@ -666,9 +747,17 @@ export function openChartEditor(deps: ChartEditorDeps): void {
         this.st.names = table.series.map((s) => s.name);
         this.st.cells = table.categories.map((_c, i) => table.series.map((s) => (s.values[i] === null || s.values[i] === undefined ? `` : String(s.values[i]).replace(`.`, decimal))));
         this.st.colors = [];
+        this.alignSeriesChoices();
         this.renderTable();
+        this.renderOptions();
         this.refresh();
       });
+    }
+
+    // The shapes and axes follow the series by their rank: kept when new numbers replace the old ones, and completed or cut to the new count.
+    private alignSeriesChoices(): void {
+      this.st.shapes = this.st.names.map((_n, i) => this.st.shapes[i] ?? ``);
+      this.st.sides = this.st.names.map((_n, i) => this.st.sides[i] ?? `left`);
     }
 
     // Redraws the preview a moment after the last change.
