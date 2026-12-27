@@ -11,7 +11,7 @@ import { excalidrawSvg } from "./excalidraw-export";
 import { isExcalidrawTarget } from "./export/image";
 import { MathAsset, mathKey } from "./export/math";
 import type { HtmlImage } from "./export/html/html-doc";
-import { dataUri, ExportFile, exportFileName, isPanorama } from "./export/html/html-assets";
+import { dataUri, ExportFile, exportFileName, isAnimatedImage, isPanorama } from "./export/html/html-assets";
 import { DEFAULT_PAGE_STYLE, PageStyle } from "./export/typeset";
 import { columnSetupOf, defaultLayout } from "./page-layout";
 import { configImages, findPageConfig, IMAGE_MAX_HEIGHT_PX, IMAGE_MAX_WIDTH_PX } from "./page-config";
@@ -272,7 +272,7 @@ const HTML_MAX_WIDTH = 1600;
 const HTML_PANORAMA_MAX_WIDTH = 4096;
 const HTML_KEEP_BYTES = 700 * 1024;
 
-// A picture ready for an HTML page: kept as it is when small (or vector, or animated), otherwise reduced and written again as JPEG, or as
+// A picture ready for an HTML page: kept as it is when small (or vector, or animated, of any size), otherwise reduced and written again as JPEG, or as
 // PNG when it has transparent parts. The page needs no other file, so the picture travels inside it as a data: address.
 async function htmlImageOf(bytes: Uint8Array<ArrayBuffer>, ext: string, panoramas: boolean): Promise<HtmlImage | null> {
   const mime = MIME[ext] ?? `application/octet-stream`;
@@ -283,9 +283,11 @@ async function htmlImageOf(bytes: Uint8Array<ArrayBuffer>, ext: string, panorama
     await img.decode();
     const width = img.naturalWidth > 0 ? img.naturalWidth : 300;
     const height = img.naturalHeight > 0 ? img.naturalHeight : 150;
-    const panorama = panoramas && ext !== `svg` && isPanorama(width, height);
+    // An animated picture is kept as it is, whatever its size, otherwise only its first image would be written; it is never a panorama.
+    const animated = ext === `gif` || isAnimatedImage(bytes, ext);
+    const panorama = panoramas && ext !== `svg` && !animated && isPanorama(width, height);
     const maxWidth = panorama ? HTML_PANORAMA_MAX_WIDTH : HTML_MAX_WIDTH;
-    if (ext === `svg` || ext === `gif` || (width <= maxWidth && bytes.length <= HTML_KEEP_BYTES)) return { src: dataUri(mime, bytes), width, height, panorama };
+    if (ext === `svg` || animated || (width <= maxWidth && bytes.length <= HTML_KEEP_BYTES)) return { src: dataUri(mime, bytes), width, height, panorama };
     const scale = Math.min(1, maxWidth / width);
     const canvas = createEl(`canvas`);
     canvas.width = Math.max(1, Math.round(width * scale));
@@ -321,7 +323,7 @@ async function htmlFileOf(bytes: Uint8Array<ArrayBuffer>, ext: string, panoramas
     const height = img.naturalHeight > 0 ? img.naturalHeight : 150;
     const name = exportFileName(wanted, sink.taken);
     sink.files.push({ name, bytes });
-    return { src: `medias/${encodeURIComponent(name)}`, width, height, panorama: panoramas && ext !== `svg` && isPanorama(width, height) };
+    return { src: `medias/${encodeURIComponent(name)}`, width, height, panorama: panoramas && ext !== `svg` && ext !== `gif` && !isAnimatedImage(bytes, ext) && isPanorama(width, height) };
   } finally {
     URL.revokeObjectURL(url);
   }

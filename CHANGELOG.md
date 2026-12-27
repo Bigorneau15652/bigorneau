@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.44.3
+
+Fixed: an animated picture now keeps moving in the single-file HTML export. A GIF was already kept as it is, but an animated WebP (the format that Obsidian receives when a GIF is pasted from the Windows panel, Windows key + dot), an animated PNG or an animated AVIF larger than 700 KB was reduced and written again as a still picture, so only its first image remained. These formats are now recognised and kept as they are, whatever their size, and they are never taken for a panorama. The mode with a folder and separate media already kept the files as they are. The PDF and the printing still show the first image, since a PDF cannot play an animation.
+
+Corrigé : une image animée reste maintenant animée dans l'export HTML en fichier unique. Un GIF était déjà repris tel quel, mais un WebP animé (le format que reçoit Obsidian quand un GIF est collé depuis le panneau de Windows, touche Windows + point), un PNG animé ou un AVIF animé de plus de 700 Ko était réduit et réécrit comme une image fixe, et il ne restait que sa première image. Ces formats sont maintenant reconnus et repris tels quels, quelle que soit leur taille, et ils ne sont jamais pris pour un panorama. Le mode avec dossier et médias séparés reprenait déjà les fichiers tels quels. Le PDF et l'impression montrent toujours la première image, puisqu'un PDF ne sait pas jouer une animation.
+
 ## 0.44.2
 
 Changed: removal of unused code, with no change in what the plugin does. A function that nothing called (`sizePoints`) and twelve style rules for classes that no part of the plugin uses any more (the collapsible chapters of an old settings page, and a few leftovers of the map, links, modules, typography and chart windows) are deleted. Nothing that is shown or printed changes.

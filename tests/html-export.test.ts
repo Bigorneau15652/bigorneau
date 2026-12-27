@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildExportDoc } from "../src/export/doc-tree";
-import { builtinFontCss, builtinFontFiles, dataUri, exportFileName, fromBase64, isPanorama, toBase64, userFontCss } from "../src/export/html/html-assets";
+import { builtinFontCss, builtinFontFiles, dataUri, exportFileName, fromBase64, isAnimatedImage, isPanorama, toBase64, userFontCss } from "../src/export/html/html-assets";
 import { embedUrl, escapeHtml, HtmlImage, readableOn, renderHtml, typographyCss } from "../src/export/html/html-doc";
 import { READER_JS } from "../src/export/html/reader-assets";
 import { defaultTypography, setPath } from "../src/text-style";
@@ -198,4 +198,24 @@ test(`fonts as files and names of the files of the exported folder`, () => {
   assert.equal(exportFileName(`plan général.png`, taken), `plan-général-2.png`);
   assert.equal(exportFileName(`a b?c#d.jpg`, taken), `a-b-c-d.jpg`);
   assert.equal(exportFileName(`...`, taken), `fichier`);
+});
+
+test(`export HTML : images animees reconnues pour etre gardees telles quelles`, () => {
+  const ascii = (text: string): number[] => Array.from(text).map((c) => c.charCodeAt(0));
+  // WebP: RIFF, size, WEBP, then the extended header VP8X whose first flag byte holds the animation bit (0x02).
+  const webp = (flags: number, chunk = `VP8X`): Uint8Array => new Uint8Array([...ascii(`RIFF`), 30, 0, 0, 0, ...ascii(`WEBP`), ...ascii(chunk), 10, 0, 0, 0, flags, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.ok(isAnimatedImage(webp(0x12), `webp`) && isAnimatedImage(webp(0x02), `WEBP`));
+  assert.ok(!isAnimatedImage(webp(0x10), `webp`) && !isAnimatedImage(webp(0x00, `VP8 `), `webp`));
+  assert.ok(!isAnimatedImage(new Uint8Array([1, 2, 3]), `webp`) && !isAnimatedImage(new Uint8Array(0), `webp`));
+  // PNG: the chunk acTL before the first IDAT makes an animated PNG.
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const chunk = (name: string, body: number[]): number[] => [0, 0, 0, body.length, ...ascii(name), ...body, 0, 0, 0, 0];
+  const header = chunk(`IHDR`, new Array(13).fill(0));
+  const apng = new Uint8Array([...signature, ...header, ...chunk(`acTL`, [0, 0, 0, 2, 0, 0, 0, 0]), ...chunk(`IDAT`, [1, 2])]);
+  const plain = new Uint8Array([...signature, ...header, ...chunk(`IDAT`, [1, 2]), ...chunk(`acTL`, [0, 0, 0, 2, 0, 0, 0, 0])]);
+  assert.ok(isAnimatedImage(apng, `png`) && !isAnimatedImage(plain, `png`));
+  // AVIF sequences carry the brand avis; a still AVIF the brand avif; other formats are never read as animated here.
+  const avif = (brand: string): Uint8Array => new Uint8Array([0, 0, 0, 20, ...ascii(`ftyp`), ...ascii(brand), 0, 0, 0, 0]);
+  assert.ok(isAnimatedImage(avif(`avis`), `avif`) && !isAnimatedImage(avif(`avif`), `avif`));
+  assert.ok(!isAnimatedImage(webp(0x02), `jpg`));
 });
