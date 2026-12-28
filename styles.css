@@ -3332,12 +3332,39 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   background: var(--modal-background, var(--background-primary));
 }
 
-.mmw-tdata input {
+.mmw-tdata textarea {
   width: 120px;
+  height: auto;
+  min-height: 2em;
+  padding: 4px 6px;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  font-family: inherit;
+  font-size: inherit;
 }
 
-.mmw-tdata input.mmw-tdata-head {
+.mmw-tdata textarea.mmw-tdata-head {
   font-weight: 600;
+}
+
+/* Result of a formula, under the cell of the window of the table. */
+.mmw-tresult {
+  max-width: 120px;
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: var(--font-smaller);
+  overflow-wrap: anywhere;
+}
+
+.mmw-tresult:empty {
+  display: none;
+}
+
+.mmw-tresult.is-error {
+  color: var(--text-error);
 }
 
 .mmw-tmodal-warn {

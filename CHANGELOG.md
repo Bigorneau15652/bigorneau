@@ -3,6 +3,16 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.47.0
+
+Added: formulas in tables. In the window of the table, a cell of data that starts with `=` is a calculation written as in a spreadsheet (`=B1*C1`, `=SOMME(B1:B8)`, `=(A1+A2)/2`). Columns have letters and rows of data have numbers (the row of titles has none). Operations `+ - * /`, parentheses, and the functions SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE and VAR (English names accepted); ranges `B1:B8` and cells separated by a semicolon. The window shows the formula, which grows downwards when it is long, and its result under it, with an error code in red when the calculation is impossible. A list sets the decimals of the results (automatic or 0 to 4). The cells of the note hold the results and the formulas are kept in the `%% mmw-table {...} %%` comment, so that reopening the window finds them again. New "Recalculate the table" entry (right click and command palette), and the export always recalculates the results. Rows and columns inserted, deleted or moved with the right click carry the formulas with them, and a value pasted over a formula replaces it. Not included yet: the optional row and column of totals (next version).
+
+Tables without formulas are unchanged.
+
+Ajouté : les formules dans les tableaux. Dans la fenêtre du tableau, une cellule de données qui commence par `=` est un calcul écrit comme dans un tableur (`=B1*C1`, `=SOMME(B1:B8)`, `=(A1+A2)/2`). Les colonnes portent des lettres et les lignes de données des numéros (la ligne des titres n'en a pas). Opérations `+ - * /`, parenthèses et fonctions SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE et VAR (noms anglais acceptés) ; plages `B1:B8` et cellules séparées par un point-virgule. La fenêtre montre la formule (qui grandit vers le bas quand elle est longue) et son résultat dessous, avec un code d'erreur en rouge quand le calcul est impossible. Une liste fixe les décimales des résultats (automatique ou de 0 à 4). Les cellules de la note portent les résultats et les formules sont gardées dans le commentaire `%% mmw-table {...} %%`, pour que la réouverture de la fenêtre les retrouve. Nouvelle entrée « Recalculer le tableau » (clic droit et palette de commandes) ; l'export recalcule toujours les résultats. Les lignes et colonnes insérées, supprimées ou déplacées avec le clic droit emportent leurs formules ; une valeur collée sur une formule la remplace. Pas encore inclus : la ligne et la colonne de totaux facultatives (version suivante).
+
+Les tableaux sans formule ne changent pas.
+
 ## 0.46.1
 
 Fixed: a table with a dark header or striped rows had no margin between the edge of its fill and its text, so the letters touched the edge and the end of the last column could be cut. The fill now reaches 4 points beyond the text on both sides, in the PDF, the preview, the printing and the HTML page. A table without fill is unchanged.

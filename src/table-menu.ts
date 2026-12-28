@@ -2,9 +2,9 @@
 // colonne, regler le style (en-tete fonce, alternance, colonnes egales) et le nom du tableau. Chaque entree calcule le nouveau texte de
 // la note a partir de l'ancien ; l'application (editeur Obsidian) n'a qu'a l'ecrire. Ce module ne depend pas d'Obsidian.
 import { captionWord } from "./export/insert";
-import { t } from "./i18n";
-import { addColumn, addRow, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
-import type { TableStyle } from "./table-marker";
+import { currentLang, t } from "./i18n";
+import { addColumn, addRow, adjustFormulas, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, recalcTable, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
+import { CellMapper, remapFormulas } from "./table-formula";
 import { pasteIntoTable, TablePaste } from "./table-paste";
 
 export interface MenuSpec {
@@ -34,14 +34,29 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
   const row = Math.max(0, Math.min(data.rows.length - 1, target?.row ?? data.rows.length - 1));
   const col = Math.max(0, Math.min(data.align.length - 1, target?.col ?? 0));
   const ctx = tableContext(text, span);
-  // Le texte est relu a chaque action : le tableau peut avoir ete deplace par une action precedente.
-  const apply = (change: (d: TableData) => TableData | null): ((current: string) => string | null) => (current) => {
+  const comma = currentLang() === `fr`;
+  // Le texte est relu a chaque action : le tableau peut avoir ete deplace par une action precedente. Quand des lignes ou des colonnes
+  // bougent, les formules du tableau les suivent (`map` dit ou va chaque cellule).
+  const apply = (change: (d: TableData) => TableData | null, map?: CellMapper): ((current: string) => string | null) => (current) => {
     const now = findTable(current, span.from);
     if (!now) return null;
     const next = change({ rows: now.rows, align: now.align });
-    return next ? replaceTable(current, now, next) : null;
+    if (!next) return null;
+    const written = replaceTable(current, now, next);
+    return map ? adjustFormulas(written, span.from, (f) => remapFormulas(f, map), comma) : written;
   };
-  const style = (key: keyof TableStyle): ((current: string) => string | null) => (current) => {
+  // Where a cell goes when a row or a column is added, deleted or moved: only the number of the row or of the column changes.
+  const byRow = (to: (r: number) => number | null): CellMapper => (c, r) => {
+    const n = to(r);
+    return n === null ? null : { col: c, row: n };
+  };
+  const byCol = (to: (c: number) => number | null): CellMapper => (c, r) => {
+    const n = to(c);
+    return n === null ? null : { col: n, row: r };
+  };
+  const rowAt = (where: `above` | `below`): number => Math.max(1, where === `above` ? row : row + 1);
+  const colAt = (where: `left` | `right`): number => (where === `left` ? col : col + 1);
+  const style = (key: `header` | `stripes` | `equal`): ((current: string) => string | null) => (current) => {
     const now = findTable(current, span.from);
     if (!now) return null;
     const c = tableContext(current, now);
@@ -53,18 +68,18 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
   return [
     { title: t(`Coller depuis un tableur`), icon: `clipboard-paste`, paste: (current, clip) => pasteIntoTable(current, span.from, { row, col }, clip) },
     { separator: true },
-    { title: t(`Insérer une ligne au-dessus`), icon: `between-horizontal-start`, disabled: inHeader, run: apply((d) => addRow(d, row, `above`)) },
-    { title: t(`Insérer une ligne en dessous`), icon: `between-horizontal-end`, run: apply((d) => addRow(d, row, `below`)) },
-    { title: t(`Insérer une colonne à gauche`), icon: `between-vertical-start`, run: apply((d) => addColumn(d, col, `left`)) },
-    { title: t(`Insérer une colonne à droite`), icon: `between-vertical-end`, run: apply((d) => addColumn(d, col, `right`)) },
+    { title: t(`Insérer une ligne au-dessus`), icon: `between-horizontal-start`, disabled: inHeader, run: apply((d) => addRow(d, row, `above`), byRow((r) => (r >= rowAt(`above`) ? r + 1 : r))) },
+    { title: t(`Insérer une ligne en dessous`), icon: `between-horizontal-end`, run: apply((d) => addRow(d, row, `below`), byRow((r) => (r >= rowAt(`below`) ? r + 1 : r))) },
+    { title: t(`Insérer une colonne à gauche`), icon: `between-vertical-start`, run: apply((d) => addColumn(d, col, `left`), byCol((c) => (c >= colAt(`left`) ? c + 1 : c))) },
+    { title: t(`Insérer une colonne à droite`), icon: `between-vertical-end`, run: apply((d) => addColumn(d, col, `right`), byCol((c) => (c >= colAt(`right`) ? c + 1 : c))) },
     { separator: true },
-    { title: t(`Supprimer la ligne`), icon: `trash`, disabled: inHeader, run: apply((d) => deleteRow(d, row)) },
-    { title: t(`Supprimer la colonne`), icon: `trash`, disabled: data.align.length <= 1, run: apply((d) => deleteColumn(d, col)) },
+    { title: t(`Supprimer la ligne`), icon: `trash`, disabled: inHeader, run: apply((d) => deleteRow(d, row), byRow((r) => (r === row ? null : r > row ? r - 1 : r))) },
+    { title: t(`Supprimer la colonne`), icon: `trash`, disabled: data.align.length <= 1, run: apply((d) => deleteColumn(d, col), byCol((c) => (c === col ? null : c > col ? c - 1 : c))) },
     { separator: true },
-    { title: t(`Déplacer la ligne vers le haut`), icon: `arrow-up`, disabled: row <= 1, run: apply((d) => moveRow(d, row, -1)) },
-    { title: t(`Déplacer la ligne vers le bas`), icon: `arrow-down`, disabled: row < 1 || row >= data.rows.length - 1, run: apply((d) => moveRow(d, row, 1)) },
-    { title: t(`Déplacer la colonne vers la gauche`), icon: `arrow-left`, disabled: col <= 0, run: apply((d) => moveColumn(d, col, -1)) },
-    { title: t(`Déplacer la colonne vers la droite`), icon: `arrow-right`, disabled: col >= data.align.length - 1, run: apply((d) => moveColumn(d, col, 1)) },
+    { title: t(`Déplacer la ligne vers le haut`), icon: `arrow-up`, disabled: row <= 1, run: apply((d) => moveRow(d, row, -1), byRow((r) => (r === row ? row - 1 : r === row - 1 ? row : r))) },
+    { title: t(`Déplacer la ligne vers le bas`), icon: `arrow-down`, disabled: row < 1 || row >= data.rows.length - 1, run: apply((d) => moveRow(d, row, 1), byRow((r) => (r === row ? row + 1 : r === row + 1 ? row : r))) },
+    { title: t(`Déplacer la colonne vers la gauche`), icon: `arrow-left`, disabled: col <= 0, run: apply((d) => moveColumn(d, col, -1), byCol((c) => (c === col ? col - 1 : c === col - 1 ? col : c))) },
+    { title: t(`Déplacer la colonne vers la droite`), icon: `arrow-right`, disabled: col >= data.align.length - 1, run: apply((d) => moveColumn(d, col, 1), byCol((c) => (c === col ? col + 1 : c === col + 1 ? col : c))) },
     { separator: true },
     {
       title: t(`Alignement de la colonne`),
@@ -75,6 +90,8 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
         { title: t(`À droite`), icon: `align-right`, checked: data.align[col] === `right`, run: align(`right`) },
       ],
     },
+    { separator: true },
+    { title: t(`Recalculer le tableau`), icon: `calculator`, disabled: ctx.style.formulas === undefined, run: (current) => recalcTable(current, span.from, currentLang() === `fr`) },
     { separator: true },
     { title: t(`Ligne d'en-tête foncée`), icon: `panel-top`, checked: ctx.style.header === true, run: style(`header`) },
     { title: t(`Alternance de lignes`), icon: `rows-3`, checked: ctx.style.stripes === true, run: style(`stripes`) },

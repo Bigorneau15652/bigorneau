@@ -8,6 +8,7 @@ import { listFromSentinel, ListKind, markListMarkers } from "../illustration-lis
 import { CHART_LANG, chartTarget, parseChart } from "../chart/spec";
 import { markPageZones, PageZone, zoneFromSentinel } from "../page-zone";
 import { markParagraphMarkers, ParagraphFormat, splitParagraphSentinel } from "../paragraph-format";
+import { recalcAll } from "../table-edit";
 import { markTableMarkers, styleFromSentinel, TABLE_MARKER_SENTINEL, TableStyle } from "../table-marker";
 import { MmNode, parseNote, splitLines } from "../model";
 import { splitCells } from "../table-edit";
@@ -277,7 +278,7 @@ function boxContent(list: DocBlock[], degraded: string[]): DocBlock[] {
 
 // Decoupe le texte situe sous un titre en blocs.
 export function parseBlocks(text: string): DocBlock[] {
-  const lines = splitFootnoteDefinitions(stripComments(markTableMarkers(markParagraphMarkers(markListMarkers(markPageZones(markCalloutOverrides(text))))))).text.split(`\n`);
+  const lines = splitFootnoteDefinitions(stripComments(markTableMarkers(markParagraphMarkers(markListMarkers(markPageZones(markCalloutOverrides(recalcAll(text, currentLang() === `fr`)))))))).text.split(`\n`);
   const blocks: DocBlock[] = [];
   let para: string[] = [];
   // Exception d'un repere seul sur sa ligne : elle s'applique au paragraphe suivant.
