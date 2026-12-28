@@ -3401,3 +3401,18 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
 .mmw-ttotal.is-error {
   color: var(--text-error);
 }
+
+/* Buttons that sort the rows by a column, next to the letter of the column in the window of the table. */
+.mmw-tsort {
+  margin: 0 4px;
+  padding: 0 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+}
+
+.mmw-tsort:hover {
+  color: var(--text-normal);
+}
