@@ -5,7 +5,8 @@
 import { Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import { record } from "./diagnostics";
-import { addColumn, addRow, findTable, renderTable, tableContext } from "./table-edit";
+import { currentLang } from "./i18n";
+import { appendColumn, appendRow, findTable, tableContext } from "./table-edit";
 import { MenuSpec, tableMenu } from "./table-menu";
 import { looksLikeSpreadsheet, pasteIntoTable } from "./table-paste";
 
@@ -136,11 +137,13 @@ class TableWidgets {
     };
     make(`mmw-t-arrow-col`, `+`, () => {
       const c = current();
-      if (c) this.applyText(c.text.slice(0, c.span.from) + renderTable(addColumn({ rows: c.span.rows, align: c.span.align }, c.span.align.length - 1, `right`), c.text.includes(`\r\n`) ? `\r\n` : `\n`) + c.text.slice(c.span.to));
+      const next = c ? appendColumn(c.text, c.span.from, currentLang() === `fr`) : null;
+      if (next !== null) this.applyText(next);
     });
     make(`mmw-t-arrow-row`, `+`, () => {
       const c = current();
-      if (c) this.applyText(c.text.slice(0, c.span.from) + renderTable(addRow({ rows: c.span.rows, align: c.span.align }, c.span.rows.length - 1, `below`), c.text.includes(`\r\n`) ? `\r\n` : `\n`) + c.text.slice(c.span.to));
+      const next = c ? appendRow(c.text, c.span.from, currentLang() === `fr`) : null;
+      if (next !== null) this.applyText(next);
     });
     host.addEventListener(`mouseenter`, place);
     host.addEventListener(

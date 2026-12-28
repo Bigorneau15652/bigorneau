@@ -3,7 +3,7 @@
 // cellules a partir de la cellule visee. Le tableau grandit si besoin, sans rien couper. Ce module ne depend pas d'Obsidian : il se
 // teste avec node --test.
 import { currentLang, t } from "./i18n";
-import { adjustFormulas, findTable, replaceTable, splitCells, TableData } from "./table-edit";
+import { adjustStyle, findTable, replaceTable, splitCells, TableData } from "./table-edit";
 import { dropFormulasIn } from "./table-formula";
 
 // Cellules lues dans le texte du presse-papiers : une liste de lignes, toutes de meme largeur. Renvoie null s'il n'y a aucune cellule.
@@ -192,6 +192,6 @@ export function pasteIntoTable(text: string, offset: number, target: { row: numb
   const row1 = Math.max(0, target.row);
   const col1 = Math.max(0, target.col);
   const block = { row1, row2: row1 + result.rows - 1, col1, col2: col1 + result.cols - 1 };
-  const written = adjustFormulas(replaceTable(text, found, result.data), offset, (f) => dropFormulasIn(f, block), currentLang() === `fr`);
+  const written = adjustStyle(replaceTable(text, found, result.data), offset, (s) => (s.formulas ? { ...s, formulas: dropFormulasIn(s.formulas, block) } : s), currentLang() === `fr`);
   return { text: written, message: pasteMessage(result, markdown !== null) };
 }

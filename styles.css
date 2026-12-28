@@ -3379,3 +3379,25 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   gap: 8px;
   margin-top: 14px;
 }
+
+/* Row and column of totals of the window of the table: a list of functions and the results, in bold. */
+.mmw-ttotal-cell {
+  min-width: 120px;
+  vertical-align: top;
+}
+
+.mmw-ttotal-list {
+  width: 120px;
+  font-weight: 600;
+}
+
+.mmw-ttotal {
+  max-width: 120px;
+  padding: 4px 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mmw-ttotal.is-error {
+  color: var(--text-error);
+}

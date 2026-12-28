@@ -3,8 +3,9 @@
 // la note a partir de l'ancien ; l'application (editeur Obsidian) n'a qu'a l'ecrire. Ce module ne depend pas d'Obsidian.
 import { captionWord } from "./export/insert";
 import { currentLang, t } from "./i18n";
-import { addColumn, addRow, adjustFormulas, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, recalcTable, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
-import { CellMapper, remapFormulas } from "./table-formula";
+import { addColumn, addRow, adjustStyle, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, recalcTable, remapStyle, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
+import type { CellMapper } from "./table-formula";
+import { hasTotals } from "./table-totals";
 import { pasteIntoTable, TablePaste } from "./table-paste";
 
 export interface MenuSpec {
@@ -43,17 +44,11 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
     const next = change({ rows: now.rows, align: now.align });
     if (!next) return null;
     const written = replaceTable(current, now, next);
-    return map ? adjustFormulas(written, span.from, (f) => remapFormulas(f, map), comma) : written;
+    return map ? adjustStyle(written, span.from, (s) => remapStyle(s, map), comma) : written;
   };
   // Where a cell goes when a row or a column is added, deleted or moved: only the number of the row or of the column changes.
-  const byRow = (to: (r: number) => number | null): CellMapper => (c, r) => {
-    const n = to(r);
-    return n === null ? null : { col: c, row: n };
-  };
-  const byCol = (to: (c: number) => number | null): CellMapper => (c, r) => {
-    const n = to(c);
-    return n === null ? null : { col: n, row: r };
-  };
+  const byRow = (to: (r: number) => number | null): CellMapper => ({ row: to, col: (c) => c });
+  const byCol = (to: (c: number) => number | null): CellMapper => ({ row: (r) => r, col: to });
   const rowAt = (where: `above` | `below`): number => Math.max(1, where === `above` ? row : row + 1);
   const colAt = (where: `left` | `right`): number => (where === `left` ? col : col + 1);
   const style = (key: `header` | `stripes` | `equal`): ((current: string) => string | null) => (current) => {
@@ -91,7 +86,7 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
       ],
     },
     { separator: true },
-    { title: t(`Recalculer le tableau`), icon: `calculator`, disabled: ctx.style.formulas === undefined, run: (current) => recalcTable(current, span.from, currentLang() === `fr`) },
+    { title: t(`Recalculer le tableau`), icon: `calculator`, disabled: ctx.style.formulas === undefined && !hasTotals(ctx.style), run: (current) => recalcTable(current, span.from, currentLang() === `fr`) },
     { separator: true },
     { title: t(`Ligne d'en-tête foncée`), icon: `panel-top`, checked: ctx.style.header === true, run: style(`header`) },
     { title: t(`Alternance de lignes`), icon: `rows-3`, checked: ctx.style.stripes === true, run: style(`stripes`) },

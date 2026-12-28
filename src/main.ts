@@ -27,7 +27,7 @@ import { createPageScript } from "./script-page";
 import { ScriptManager } from "./scripts";
 import { ScriptsModal } from "./scripts-modal";
 import * as obsidianApi from "obsidian";
-import { columnAt, findTable, insertBlock, newTableBlock, rewriteTable, tableContext } from "./table-edit";
+import { columnAt, findTable, insertBlock, newTableBlock, normalizeTotals, rewriteTable, tableContext } from "./table-edit";
 import { mergeFormulas } from "./table-formula";
 import type { TableStyle } from "./table-marker";
 import { looksLikeSpreadsheet, pasteIntoTable } from "./table-paste";
@@ -801,14 +801,25 @@ export default class MindmapWritingPlugin extends Plugin {
     const found = findTable(text, editor.posToOffset(editor.getCursor(`to`)));
     if (found) {
       const ctx = tableContext(text, found);
+      // The window shows the row and the column of totals at the end, without their cells: they are written again when it is saved.
+      const norm = normalizeTotals({ rows: found.rows, align: found.align }, ctx.style);
+      const typed = mergeFormulas(norm.data.rows, norm.style.formulas);
+      const totalRow = norm.style.totalRow;
+      const totalCol = norm.style.totalCol;
+      const cells = typed.slice(0, totalRow ? totalRow.row : typed.length).map((r) => (totalCol ? r.slice(0, totalCol.col) : r));
       new TableModal(
         this.app,
-        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells: mergeFormulas(found.rows, ctx.style.formulas), align: found.align, decimals: ctx.style.decimals ?? null },
+        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells, align: totalCol ? norm.data.align.slice(0, totalCol.col) : norm.data.align, decimals: ctx.style.decimals ?? null, totalRow: totalRow ? totalRow.fn : null, totalCol: totalCol ? totalCol.fn : null },
         (choice) => {
           const now = editor.getValue();
-          // Choices the window does not offer (equal columns) are kept as they were. The formulas are read again from the cells.
+          // Choices the window does not offer (equal columns) are kept as they were. The formulas are read again from the cells, and the
+          // row and the column of totals are the ones of the window.
           const style: TableStyle = { ...ctx.style, header: choice.header, stripes: choice.stripes };
           delete style.formulas;
+          delete style.totalRow;
+          delete style.totalCol;
+          if (choice.totalRow !== null) style.totalRow = { row: choice.rows, fn: choice.totalRow };
+          if (choice.totalCol !== null) style.totalCol = { col: choice.cols, fn: choice.totalCol };
           if (choice.decimals === null) delete style.decimals;
           else style.decimals = choice.decimals;
           const next = rewriteTable(now, found.from, {
@@ -834,7 +845,7 @@ export default class MindmapWritingPlugin extends Plugin {
       { edit: false, options: { header: s.tableHeader, stripes: s.tableStripes, caption: s.tableCaption }, captionText: `` },
       (choice) => {
         const block = newTableBlock(
-          { rows: choice.rows, cols: choice.cols, style: { header: choice.header, stripes: choice.stripes, equal: true, ...(choice.decimals === null ? {} : { decimals: choice.decimals }) }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align, comma: currentLang() === `fr` },
+          { rows: choice.cells.length, cols: choice.align.length, style: { header: choice.header, stripes: choice.stripes, equal: true, ...(choice.decimals === null ? {} : { decimals: choice.decimals }), ...(choice.totalRow === null ? {} : { totalRow: { row: choice.rows, fn: choice.totalRow } }), ...(choice.totalCol === null ? {} : { totalCol: { col: choice.cols, fn: choice.totalCol } }) }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align, comma: currentLang() === `fr` },
           text.includes(`\r\n`) ? `\r\n` : `\n`
         );
         const at = editor.posToOffset(editor.getCursor(`to`));
