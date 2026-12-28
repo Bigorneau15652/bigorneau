@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calloutColors, calloutKindOf, calloutPaint, defaultCalloutTitle, formatCalloutOverride, parseCalloutHead, parseCalloutOverride } from "../src/export/callout";
+import { calloutColors, calloutKindOf, calloutNaturalColor, calloutPaint, contrastRatio, defaultCalloutTitle, formatCalloutOverride, parseCalloutHead, parseCalloutOverride } from "../src/export/callout";
 import { composeNote, composeToPdf } from "../src/export/compose";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { renderHtml } from "../src/export/html/html-doc";
@@ -215,10 +215,10 @@ test(`editeur de callouts : un callout se retrouve sous le curseur`, async () =>
 
 test(`editeur de callouts : les champs se lisent et s'ecrivent comme Obsidian`, async () => {
   const { cleanType, emptyForm, formFromLines, linesFromForm } = await import(`../src/callout-edit`);
-  const lines = linesFromForm({ ...emptyForm(), type: `tip`, title: `Mon titre`, fold: `closed`, text: `Un.\n\n- a\n- b\n> citation`, look: `custom`, color: `#336699` });
-  assert.deepEqual(lines, [`> [!tip]- Mon titre`, `> %% callout: #336699 %%`, `> Un.`, `>`, `> - a`, `> - b`, `> > citation`]);
+  const lines = linesFromForm({ ...emptyForm(), type: `tip`, title: `Mon titre`, fold: `closed`, text: `Un.\n\n- a\n- b\n> citation`, look: `color`, color: `#336699` });
+  assert.deepEqual(lines, [`> [!tip|mmw-336699]- Mon titre`, `> %% callout: color %%`, `> Un.`, `>`, `> - a`, `> - b`, `> > citation`]);
   const back = formFromLines(lines)!;
-  assert.deepEqual([back.type, back.title, back.fold, back.look, back.color], [`tip`, `Mon titre`, `closed`, `custom`, `#336699`]);
+  assert.deepEqual([back.type, back.title, back.fold, back.look, back.color], [`tip`, `Mon titre`, `closed`, `color`, `#336699`]);
   assert.equal(back.text, `Un.\n\n- a\n- b\n> citation`);
   // Without title, text or choice of look, the callout is its first line only.
   assert.deepEqual(linesFromForm(emptyForm()), [`> [!note]`]);
@@ -231,5 +231,52 @@ test(`editeur de callouts : les champs se lisent et s'ecrivent comme Obsidian`, 
   // What the window writes is read again by the export.
   const doc = buildExportDoc(`${lines.join(`\n`)}\n`, `N.md`);
   const b = doc.blocks[0];
-  assert.ok(b.type === `callout` && b.kind === `tip` && b.title === `Mon titre` && b.override?.color === `#336699`);
+  assert.ok(b.type === `callout` && b.kind === `tip` && b.title === `Mon titre` && b.override?.paint === `#336699` && b.override?.mode === `color`);
+});
+
+test(`couleur d'un seul callout : ecrite dans l'en-tete, lue par l'export, ignoree en noir et blanc`, async () => {
+  const { emptyForm, formFromLines, linesFromForm, paintOverrideOfForm } = await import(`../src/callout-edit`);
+  // No colour chosen: the head is the one that Obsidian writes. An invalid colour writes nothing.
+  assert.deepEqual(linesFromForm({ ...emptyForm(), type: `note`, text: `x` }), [`> [!note]`, `> x`]);
+  assert.deepEqual(linesFromForm({ ...emptyForm(), type: `note`, color: `rouge` }), [`> [!note]`]);
+  // The head with metadata is a callout for the export, with or without a title or a folding sign.
+  const head = parseCalloutHead(`[!note|mmw-6bcb5f]+ Titre`)!;
+  assert.deepEqual([head.type, head.kind, head.title, head.fold, head.color], [`note`, `note`, `Titre`, `open`, `#6bcb5f`]);
+  assert.equal(parseCalloutHead(`[!note|autre]`)?.color, undefined);
+  assert.equal(parseCalloutHead(`[!note|autre mmw-ABCDEF]`)?.color, `#abcdef`);
+  // Read again by the window, with the colour of the head.
+  const back = formFromLines([`> [!warning|mmw-6bcb5f] Attention`, `> texte`])!;
+  assert.deepEqual([back.type, back.title, back.color, back.look, back.text], [`warning`, `Attention`, `#6bcb5f`, `default`, `texte`]);
+  // The export paints this callout with that colour, whatever the colour of its type; the black and white looks ignore it.
+  const green = calloutPaint(`warning`, `color`, { paint: `#6bcb5f` });
+  assert.equal(green.bar, `#6bcb5f`);
+  assert.equal(green.look, `color`);
+  assert.equal(calloutPaint(`warning`, `gray`, { paint: `#6bcb5f` }).look, `gray`);
+  assert.equal(calloutPaint(`warning`, `color`, { paint: `#6bcb5f` }, `#112233`).bar, `#6bcb5f`);
+  assert.equal(calloutPaint(`warning`, `color`, { color: `#445566`, paint: `#6bcb5f` }).bar, `#445566`);
+  assert.deepEqual(paintOverrideOfForm({ ...emptyForm(), color: `#6BCB5F`, look: `bw` }), { mode: `bw`, paint: `#6bcb5f` });
+  const doc = buildExportDoc(`> [!note|mmw-6bcb5f] Vert\n> texte\n`, `N.md`);
+  const b = doc.blocks[0];
+  assert.ok(b.type === `callout` && b.title === `Vert` && b.override?.paint === `#6bcb5f` && b.override?.mode === undefined);
+  const html = renderHtml(doc, { images: new Map(), formulas: new Map() }).html;
+  assert.ok(html.includes(`107, 203, 95`));
+});
+
+test(`ancienne ligne de commentaire avec une couleur : la couleur passe dans l'en-tete a la prochaine ecriture`, async () => {
+  const { formFromLines, linesFromForm } = await import(`../src/callout-edit`);
+  const old = formFromLines([`> [!tip] Astuce`, `> %% callout: #336699 %%`, `> texte`])!;
+  assert.deepEqual([old.look, old.color], [`color`, `#336699`]);
+  assert.deepEqual(linesFromForm(old), [`> [!tip|mmw-336699] Astuce`, `> %% callout: color %%`, `> texte`]);
+});
+
+test(`le titre d'un callout reste lisible : noir quand sa couleur est trop claire`, () => {
+  for (const kind of [`note`, `abstract`, `tip`, `success`, `question`, `failure`, `example`, `quote`] as const) {
+    assert.notEqual(calloutPaint(kind, `color`).ink, `#000000`, kind);
+  }
+  assert.equal(calloutPaint(`note`, `color`, { paint: `#ffee00` }).ink, `#000000`);
+  assert.equal(calloutPaint(`note`, `color`, { paint: `#ffffff` }).ink, `#000000`);
+  assert.ok(contrastRatio(calloutPaint(`note`, `color`, { paint: `#6bcb5f` }).ink, calloutPaint(`note`, `color`, { paint: `#6bcb5f` }).fill) >= 4.5);
+  assert.equal(calloutNaturalColor(`warning`), `#e9973f`);
+  assert.equal(calloutNaturalColor(`grist`, `#0A8C64`), `#0a8c64`);
+  assert.equal(calloutNaturalColor(`grist`), `#448aff`);
 });

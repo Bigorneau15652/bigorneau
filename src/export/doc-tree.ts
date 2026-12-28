@@ -443,7 +443,9 @@ export function parseBlocks(text: string): DocBlock[] {
       if (head) {
         const degraded: string[] = [];
         const inner = boxContent(parseBlocks(content.join(`\n`)), degraded);
-        blocks.push({ type: `callout`, kind: head.kind, name: head.type, title: head.title, blocks: inner, ...(degraded.length > 0 ? { degraded } : {}), ...(override ? { override } : {}) });
+        // The colour written in the head (`[!note|mmw-6bcb5f]`) is the colour of this callout alone, whatever the colour of its type.
+        const merged: CalloutOverride | undefined = head.color ? { ...(override ?? {}), paint: head.color } : override;
+        blocks.push({ type: `callout`, kind: head.kind, name: head.type, title: head.title, blocks: inner, ...(degraded.length > 0 ? { degraded } : {}), ...(merged ? { override: merged } : {}) });
         continue;
       }
       body.splice(0, body.length, ...body.filter((l) => overrideOfMarkedLine(l) === null));

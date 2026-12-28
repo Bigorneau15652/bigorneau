@@ -4,7 +4,7 @@
 // prints it in every case. A selected text becomes the content of a new callout.
 import { Editor, EditorPosition, Notice } from "obsidian";
 import type * as ObsidianApi from "obsidian";
-import { loadCalloutColors, saveTypeColor } from "./callout-colors";
+import { ensureColorRule, loadCalloutColors } from "./callout-colors";
 import { CalloutForm, emptyForm, findCalloutRange, formFromLines, linesFromForm } from "./callout-edit";
 import { openCalloutEditor } from "./callout-modal";
 import type { CalloutLook } from "./export/callout";
@@ -43,8 +43,16 @@ export function runCalloutEditor(deps: CalloutCommandDeps): void {
     editing: existing !== null,
     defaultLook: deps.look,
     colors,
-    saveColor: (type, color) => saveTypeColor(deps.app, type, color),
     onSubmit: (result) => {
+      // A colour chosen for this callout needs its rule in the CSS snippet of the plugin for Obsidian to show it; the export reads the head alone.
+      if (result.color !== ``) {
+        void ensureColorRule(deps.app, result.color).then(
+          (enabled) => {
+            if (enabled === false) new Notice(t(`Pour voir la couleur aussi dans Obsidian, activez l'extrait CSS bigorneau-callouts dans Paramètres, Apparence (rechargez la liste des extraits si besoin).`));
+          },
+          () => new Notice(t(`La couleur n'a pas pu être écrite dans l'extrait CSS du coffre : elle ne sera visible que dans l'export.`)),
+        );
+      }
       const block = linesFromForm(result).join(`\n`);
       if (original && range) {
         // The note may have changed while the window was open: the callout is searched again by its lines.

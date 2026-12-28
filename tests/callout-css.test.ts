@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { ensureColorRule, loadCalloutColors } from "../src/callout-colors";
 import { CALLOUT_SWATCHES, calloutPaint } from "../src/export/callout";
-import { formatCalloutSnippet, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
+import { CALLOUT_SNIPPET_HEADER, calloutColorRule, hasCalloutColorRule, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
 import { composeNote } from "../src/export/compose";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { renderHtml } from "../src/export/html/html-doc";
@@ -92,13 +93,18 @@ test(`la page HTML dessine un callout personnalise dans sa couleur`, () => {
   assert.ok(!plain.includes(`10, 140, 100`));
 });
 
-// The snippet that the callout editor writes is read back exactly, and nothing but plain values can reach the style sheet.
-test(`formatCalloutSnippet writes rules that parseCalloutColors reads back, and drops unsafe types and colours`, () => {
-  const css = formatCalloutSnippet({ grist: `#0A8C64`, "my-type": `#336699`, "bad type": `#112233`, "x}{y": `#112233`, red: `red`, short: `#fff` });
-  assert.deepEqual(parseCalloutColors(css), { grist: `#0a8c64`, "my-type": `#336699` });
-  assert.ok(css.includes(`--callout-color: 10, 140, 100;`));
-  assert.ok(!css.includes(`bad type`) && !css.includes(`x}{y`));
-  assert.deepEqual(parseCalloutColors(formatCalloutSnippet({})), {});
+// The rule that the callout editor writes for the colour of one callout: valid CSS that Obsidian applies to the metadata of the head, never read
+// as the colour of a type, and nothing but plain values can reach the style sheet.
+test(`calloutColorRule writes the rule of one colour and nothing for an invalid colour`, () => {
+  const rule = calloutColorRule(`#0A8C64`);
+  assert.ok(rule.includes(`.callout[data-callout][data-callout-metadata="mmw-0a8c64"]`));
+  assert.ok(rule.includes(`--callout-color: 10, 140, 100;`));
+  assert.equal(calloutColorRule(`red`), ``);
+  assert.equal(calloutColorRule(`#fff`), ``);
+  assert.equal(calloutColorRule(`#12345"}`), ``);
+  assert.deepEqual(parseCalloutColors(`${CALLOUT_SNIPPET_HEADER}\n${rule}`), {});
+  assert.ok(hasCalloutColorRule(`${CALLOUT_SNIPPET_HEADER}\n${rule}`, `#0a8c64`));
+  assert.ok(!hasCalloutColorRule(`${CALLOUT_SNIPPET_HEADER}\n${rule}`, `#0a8c65`));
 });
 
 // The ready-made colours of the editor are eight different colours of the theme of Obsidian, each one written as #rrggbb.
@@ -118,3 +124,47 @@ test(`the callout editor does not reuse the classes of the palette of the panel 
   assert.ok(/mmw-cswatch/.test(modal));
 });
 
+// A vault in memory, with the folder of the settings, to try the reading and the writing of the snippets without Obsidian.
+function fakeVault(files: Record<string, string>) {
+  const folders = new Set<string>([`.obsidian`]);
+  const adapter = {
+    exists: async (p: string) => p in files || folders.has(p),
+    read: async (p: string) => files[p],
+    write: async (p: string, d: string) => {
+      files[p] = d;
+    },
+    mkdir: async (p: string) => {
+      folders.add(p);
+    },
+    remove: async (p: string) => {
+      delete files[p];
+    },
+  };
+  return { vault: { adapter, configDir: `.obsidian` } } as never;
+}
+
+test(`ensureColorRule creates the snippet, adds each rule once and keeps what the file already holds`, async () => {
+  const files: Record<string, string> = { [`.obsidian/appearance.json`]: JSON.stringify({ enabledCssSnippets: [`callout-manager`] }) };
+  const app = fakeVault(files);
+  // First colour: the file is created, and the snippet is not enabled yet.
+  assert.equal(await ensureColorRule(app, `#6bcb5f`), false);
+  const path = `.obsidian/snippets/bigorneau-callouts.css`;
+  assert.ok(files[path].startsWith(`/* Colours of single callouts`));
+  assert.ok(files[path].includes(`[data-callout-metadata="mmw-6bcb5f"]`));
+  // The same colour again writes nothing more; another colour adds a rule after the first one.
+  const before = files[path];
+  await ensureColorRule(app, `#6BCB5F`);
+  assert.equal(files[path], before);
+  await ensureColorRule(app, `#a882ff`);
+  assert.ok(files[path].startsWith(before) && files[path].includes(`mmw-a882ff`));
+  // A file written by an older version, with the colour of a type, is kept as it is.
+  files[path] = `.callout[data-callout="grist"] {\n  --callout-color: 10, 140, 100;\n}\n`;
+  await ensureColorRule(app, `#336699`);
+  assert.ok(files[path].startsWith(`.callout[data-callout="grist"]`) && files[path].includes(`mmw-336699`));
+  assert.deepEqual(await loadCalloutColors(app), { grist: `#0a8c64` });
+  // The snippet is reported as enabled once it is in the list of Obsidian.
+  files[`.obsidian/appearance.json`] = JSON.stringify({ enabledCssSnippets: [`callout-manager`, `bigorneau-callouts`] });
+  assert.equal(await ensureColorRule(app, `#336699`), true);
+  // A colour that is not `#rrggbb` writes nothing.
+  assert.equal(await ensureColorRule(app, `red`), null);
+});

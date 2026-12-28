@@ -1,7 +1,9 @@
 // Colours of the callouts written in the CSS snippets of a vault (the ones that Callout Manager writes, or that a person writes by hand):
 // a rule whose selector is a callout (`.callout[data-callout="type"]`) and that gives `--callout-color` as red, green and blue, as a
 // `#rrggbb` colour or as `rgb(...)`. A value that cannot be resolved without the theme (`var(--color-red-rgb)`) is ignored, and so is any
-// rule that is not about one callout type. The last rule written for a type wins, as in a style sheet. This module does not depend on Obsidian.
+// rule that is not about one callout type. The last rule written for a type wins, as in a style sheet. It also writes the rule that gives a
+// colour to the callouts that carry the metadata of that colour. This module does not depend on Obsidian.
+import { calloutMetaOf } from "./callout";
 
 const COMMENT_RE = /\/\*[\s\S]*?\*\//g;
 const RULE_RE = /([^{}]+)\{([^{}]*)\}/g;
@@ -39,17 +41,21 @@ export function parseCalloutColors(css: string): Record<string, string> {
   return out;
 }
 
-// Text of a CSS snippet that gives their colour to callout types, one rule for each type, as Obsidian and Callout Manager write them
-// (`--callout-color` as red, green and blue). Types that are not made of letters, digits, hyphens and underscores, and colours that are not
-// `#rrggbb`, are left out, so that nothing but plain values can be written into a style sheet.
-export function formatCalloutSnippet(colors: Record<string, string>): string {
-  const rules: string[] = [];
-  for (const type of Object.keys(colors).sort()) {
-    const color = /^#[0-9a-fA-F]{6}$/.test(colors[type]) ? colors[type].toLowerCase() : null;
-    if (!color || !/^[a-z0-9_-]{1,40}$/.test(type)) continue;
-    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(`, `);
-    rules.push(`.callout[data-callout="${type}"] {\n  --callout-color: ${rgb};\n}\n`);
-  }
-  const header = `/* Colours of the custom callouts, written by the plugin Bigorneau. Change them from the window of the callout editor: this file is written again each time. */\n`;
-  return rules.length === 0 ? header : `${header}\n${rules.join(`\n`)}`;
+// The CSS rule that makes Obsidian paint in `color` (`#rrggbb`) the callouts whose head carries the metadata of that colour (`[!note|mmw-6bcb5f]`).
+// The rule asks for `[data-callout]` too, so that it is more specific than the rule of any type and wins over the snippet of Callout Manager.
+// An empty text when the colour is not valid, so that nothing but plain values can reach a style sheet.
+export function calloutColorRule(color: string): string {
+  const meta = calloutMetaOf(color);
+  if (meta === ``) return ``;
+  const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(`, `);
+  return `.callout[data-callout][data-callout-metadata="${meta}"] {\n  --callout-color: ${rgb};\n}\n`;
 }
+
+// Whether the text of a snippet already holds the rule of this colour.
+export function hasCalloutColorRule(css: string, color: string): boolean {
+  const meta = calloutMetaOf(color);
+  return meta !== `` && css.includes(`data-callout-metadata="${meta}"`);
+}
+
+// First lines of the snippet that the plugin creates.
+export const CALLOUT_SNIPPET_HEADER = `/* Colours of single callouts, written by the plugin Bigorneau when a colour is chosen in the callout editor ([!note|mmw-6bcb5f]). Rules are only added. If the file is deleted, those colours show in the export but no more in Obsidian. */\n`;
