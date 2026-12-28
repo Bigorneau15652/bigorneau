@@ -2,8 +2,9 @@
 // texte brut du presse-papiers (colonnes separees par des tabulations, lignes par des retours a la ligne) est lu, puis ecrit dans les
 // cellules a partir de la cellule visee. Le tableau grandit si besoin, sans rien couper. Ce module ne depend pas d'Obsidian : il se
 // teste avec node --test.
-import { t } from "./i18n";
-import { findTable, replaceTable, splitCells, TableData } from "./table-edit";
+import { currentLang, t } from "./i18n";
+import { adjustFormulas, findTable, replaceTable, splitCells, TableData } from "./table-edit";
+import { dropFormulasIn } from "./table-formula";
 
 // Cellules lues dans le texte du presse-papiers : une liste de lignes, toutes de meme largeur. Renvoie null s'il n'y a aucune cellule.
 // Une cellule entre guillemets (celle qui contient une tabulation, un retour a la ligne ou un guillemet) est lue en entier, ses
@@ -187,5 +188,10 @@ export function pasteIntoTable(text: string, offset: number, target: { row: numb
   const found = findTable(text, offset);
   if (!found) return null;
   const result = fillTable({ rows: found.rows, align: found.align }, target.row, target.col, cells);
-  return { text: replaceTable(text, found, result.data), message: pasteMessage(result, markdown !== null) };
+  // A value pasted over a cell that held a formula replaces it; the other formulas are calculated again with the new values.
+  const row1 = Math.max(0, target.row);
+  const col1 = Math.max(0, target.col);
+  const block = { row1, row2: row1 + result.rows - 1, col1, col2: col1 + result.cols - 1 };
+  const written = adjustFormulas(replaceTable(text, found, result.data), offset, (f) => dropFormulasIn(f, block), currentLang() === `fr`);
+  return { text: written, message: pasteMessage(result, markdown !== null) };
 }

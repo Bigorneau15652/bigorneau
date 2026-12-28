@@ -28,6 +28,8 @@ import { ScriptManager } from "./scripts";
 import { ScriptsModal } from "./scripts-modal";
 import * as obsidianApi from "obsidian";
 import { columnAt, findTable, insertBlock, newTableBlock, rewriteTable, tableContext } from "./table-edit";
+import { mergeFormulas } from "./table-formula";
+import type { TableStyle } from "./table-marker";
 import { looksLikeSpreadsheet, pasteIntoTable } from "./table-paste";
 import { cellAtLine, MenuSpec, tableMenu } from "./table-menu";
 import { TableModal } from "./table-modal";
@@ -464,6 +466,7 @@ export default class MindmapWritingPlugin extends Plugin {
       { id: `table-column-left`, name: t(`Tableau : insérer une colonne à gauche`), title: t(`Insérer une colonne à gauche`) },
       { id: `table-delete-row`, name: t(`Tableau : supprimer la ligne`), title: t(`Supprimer la ligne`) },
       { id: `table-delete-column`, name: t(`Tableau : supprimer la colonne`), title: t(`Supprimer la colonne`) },
+      { id: `table-recalculate`, name: t(`Tableau : recalculer`), title: t(`Recalculer le tableau`) },
     ];
     for (const c of tableCommands) {
       this.addCommand({
@@ -800,15 +803,20 @@ export default class MindmapWritingPlugin extends Plugin {
       const ctx = tableContext(text, found);
       new TableModal(
         this.app,
-        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells: found.rows, align: found.align },
+        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells: mergeFormulas(found.rows, ctx.style.formulas), align: found.align, decimals: ctx.style.decimals ?? null },
         (choice) => {
           const now = editor.getValue();
-          // Choices the window does not offer (equal columns) are kept as they were.
+          // Choices the window does not offer (equal columns) are kept as they were. The formulas are read again from the cells.
+          const style: TableStyle = { ...ctx.style, header: choice.header, stripes: choice.stripes };
+          delete style.formulas;
+          if (choice.decimals === null) delete style.decimals;
+          else style.decimals = choice.decimals;
           const next = rewriteTable(now, found.from, {
             data: { rows: choice.cells, align: choice.align },
-            style: { ...ctx.style, header: choice.header, stripes: choice.stripes },
+            style,
             caption: choice.caption ? choice.captionText.trim() : null,
             word: captionWord(now),
+            comma: currentLang() === `fr`,
           });
           if (next === null) {
             new Notice(t(`Le tableau n'a pas été retrouvé : il n'a pas été modifié.`));
@@ -826,7 +834,7 @@ export default class MindmapWritingPlugin extends Plugin {
       { edit: false, options: { header: s.tableHeader, stripes: s.tableStripes, caption: s.tableCaption }, captionText: `` },
       (choice) => {
         const block = newTableBlock(
-          { rows: choice.rows, cols: choice.cols, style: { header: choice.header, stripes: choice.stripes, equal: true }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align },
+          { rows: choice.rows, cols: choice.cols, style: { header: choice.header, stripes: choice.stripes, equal: true, ...(choice.decimals === null ? {} : { decimals: choice.decimals }) }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align, comma: currentLang() === `fr` },
           text.includes(`\r\n`) ? `\r\n` : `\n`
         );
         const at = editor.posToOffset(editor.getCursor(`to`));

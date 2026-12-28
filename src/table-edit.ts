@@ -1,6 +1,7 @@
 // Edition des tableaux Markdown dans le texte d'une note : retrouver le tableau sous le curseur, ajouter, supprimer et deplacer des
 // lignes et des colonnes, regler l'alignement, ecrire le style (repere %% mmw-table %%) et la legende (ligne « Tableau : ... »), et
 // creer un tableau. Ce module ne depend pas d'Obsidian : il se teste avec node --test.
+import { applyFormulas, mergeFormulas } from "./table-formula";
 import { formatTableMarker, parseTableMarker, TableStyle } from "./table-marker";
 
 export type Align = `none` | `left` | `center` | `right`;
@@ -276,6 +277,18 @@ export interface NewTable {
   // Content of the cells (first row: the header) and alignment of the columns; without them the table is empty.
   cells?: string[][];
   align?: Align[];
+  // Decimal separator of the results of the formulas: a comma (French, the default) or a point.
+  comma?: boolean;
+}
+
+// Rows of a table as they are typed (a formula starts with `=`) turned into what the note holds: each formula is replaced by its result
+// and the style carries the formulas and the number of decimals, so that the window finds them again. Titles are never formulas.
+export function resolveFormulas(rows: string[][], style: TableStyle, comma: boolean): { rows: string[][]; style: TableStyle } {
+  const done = applyFormulas(rows, { decimals: style.decimals ?? null, comma });
+  const next: TableStyle = { ...style };
+  delete next.formulas;
+  if (Object.keys(done.formulas).length > 0) next.formulas = done.formulas;
+  return { rows: done.values, style: next };
 }
 
 // Cell typed in a window: an unescaped bar would split it in two and a line break would break the row of the table.
@@ -302,7 +315,9 @@ export function fitCells(cells: string[][] | undefined, rows: number, cols: numb
 // bloc, ou placer le curseur (apres « Tableau : » pour taper le nom, sinon dans la premiere cellule).
 export function newTableBlock(n: NewTable, eol = `\n`): { text: string; cursor: number } {
   const parts: string[] = [];
-  const marker = formatTableMarker(n.style);
+  const typedCells = fitCells(n.cells, n.rows, n.cols);
+  const resolved = resolveFormulas(typedCells, n.style, n.comma ?? true);
+  const marker = formatTableMarker(resolved.style);
   if (marker) parts.push(marker);
   let cursor = -1;
   const typed = n.captionText !== undefined && n.captionText.trim() !== ``;
@@ -313,7 +328,7 @@ export function newTableBlock(n: NewTable, eol = `\n`): { text: string; cursor: 
     // The cursor waits in the caption only when its text is not already written.
     if (!typed) cursor = head.length + prefix.length;
   }
-  const data: TableData = { rows: fitCells(n.cells, n.rows, n.cols).map((r) => r.map(cleanCell)), align: Array.from({ length: n.cols }, (_c, i) => n.align?.[i] ?? `none`) };
+  const data: TableData = { rows: resolved.rows.map((r) => r.map(cleanCell)), align: Array.from({ length: n.cols }, (_c, i) => n.align?.[i] ?? `none`) };
   const table = renderTable(data, eol);
   const head = parts.length > 0 ? parts.join(eol + eol) + eol + eol : ``;
   if (cursor < 0) cursor = head.length + 2;
@@ -347,6 +362,8 @@ export interface TableSpec {
   // Name of the table: null removes the caption line, an empty string adds one to fill in.
   caption: string | null;
   word?: string;
+  // Decimal separator of the results of the formulas: a comma (French, the default) or a point.
+  comma?: boolean;
 }
 
 // Text of the note where the table that holds the given offset is entirely replaced: cells, alignment, style and name. The marker and
@@ -356,7 +373,8 @@ export function rewriteTable(text: string, offset: number, spec: TableSpec): str
   const found = findTable(text, offset);
   if (!found) return null;
   const cols = Math.max(1, spec.data.align.length);
-  const data: TableData = { rows: fitCells(spec.data.rows, Math.max(1, spec.data.rows.length), cols).map((r) => r.map(cleanCell)), align: spec.data.align };
+  const resolved = resolveFormulas(fitCells(spec.data.rows, Math.max(1, spec.data.rows.length), cols), spec.style, spec.comma ?? true);
+  const data: TableData = { rows: resolved.rows.map((r) => r.map(cleanCell)), align: spec.data.align };
   let out = replaceTable(text, found, data);
   // The marker and caption lines are above the table: each change moves the table by the difference of length.
   let at = found.from;
@@ -367,7 +385,56 @@ export function rewriteTable(text: string, offset: number, spec: TableSpec): str
     at += next.length - out.length;
     out = next;
   };
-  step((current, span) => setTableStyle(current, span, spec.style));
+  step((current, span) => setTableStyle(current, span, resolved.style));
   step((current, span) => setCaption(current, span, spec.caption, spec.word ?? `Tableau`));
   return out;
+}
+
+// ---------------------------------------------------------------- recalculation
+
+// Text of the note where the formulas of the table that holds the given offset are calculated again from the cells. Only the cells that
+// hold a formula change. Returns null when the offset is not in a table, when the table has no formula or when no result changes.
+export function recalcTable(text: string, offset: number, comma: boolean): string | null {
+  const found = findTable(text, offset);
+  if (!found) return null;
+  const ctx = tableContext(text, found);
+  if (!ctx.style.formulas) return null;
+  const done = applyFormulas(mergeFormulas(found.rows, ctx.style.formulas), { decimals: ctx.style.decimals ?? null, comma });
+  const changed = done.values.some((row, r) => row.some((cell, c) => cell !== found.rows[r][c]));
+  return changed ? replaceTable(text, found, { rows: done.values, align: found.align }) : null;
+}
+
+// The same for every table of the note that has formulas (used by the export, so that the results are always right). A marker is
+// followed, after blank lines and the name of the table, by its table.
+export function recalcAll(text: string, comma: boolean): string {
+  if (!text.includes(`"formulas"`)) return text;
+  const lines = linesOf(text);
+  const starts: number[] = [];
+  lines.forEach((line, i) => {
+    const marker = line.text.includes(`mmw-table`) ? parseTableMarker(line.text) : null;
+    if (!marker?.formulas) return;
+    let j = i + 1;
+    while (j < lines.length && (lines[j].text.trim() === `` || CAPTION_RE.test(lines[j].text.trim()))) j++;
+    if (j < lines.length && lines[j].text.trim().startsWith(`|`)) starts.push(lines[j].start);
+  });
+  // From the last table to the first: a table that changes length does not move the ones above it.
+  let out = text;
+  for (const at of starts.reverse()) out = recalcTable(out, at, comma) ?? out;
+  return out;
+}
+
+// Text of the note where the formulas kept in the marker of the table at the given offset are changed by `adjust` (rows moved, cells
+// overwritten) and the results are calculated again. Without formulas the text is returned as it is.
+export function adjustFormulas(text: string, offset: number, adjust: (formulas: Record<string, string>) => Record<string, string>, comma: boolean): string {
+  const found = findTable(text, offset);
+  if (!found) return text;
+  const ctx = tableContext(text, found);
+  if (!ctx.style.formulas) return text;
+  const next = adjust(ctx.style.formulas);
+  const style: TableStyle = { ...ctx.style };
+  if (Object.keys(next).length > 0) style.formulas = next;
+  else delete style.formulas;
+  const written = setTableStyle(text, found, style);
+  // The marker is above the table: the table moves by the difference of length.
+  return recalcTable(written, found.from + (written.length - text.length), comma) ?? written;
 }

@@ -1,9 +1,11 @@
 // Window to create or edit a table: a grid of 9 by 9 squares to choose the number of rows and columns, three choices (dark header,
 // striped rows, name of the table) and a grid of cells, with letters above the columns and numbers beside the rows of data, in which the
-// data are typed. Opened on an existing table it shows its size, its choices and its cells, and writes them back when it is saved.
+// data are typed. A cell that starts with = is a calculation, typed as in a spreadsheet: the window shows the formula and, under it, its
+// result. Opened on an existing table it shows its size, its choices, its cells and its formulas, and writes them back when it is saved.
 import { App, Modal, Setting } from "obsidian";
-import { t } from "./i18n";
+import { currentLang, t } from "./i18n";
 import { Align, fitCells } from "./table-edit";
+import { applyFormulas, columnName } from "./table-formula";
 
 export const GRID_SIZE = 9;
 export const MAX_ROWS = 60;
@@ -23,6 +25,8 @@ export interface TableChoice extends TableOptions {
   // Cells of the table, rows x cols, the first row being the header.
   cells: string[][];
   align: Align[];
+  // Number of decimals of the results of the formulas (0 to 4), or null for automatic.
+  decimals: number | null;
 }
 
 export interface TableModalInit {
@@ -30,21 +34,14 @@ export interface TableModalInit {
   edit: boolean;
   options: TableOptions;
   captionText: string;
+  // Cells as they are typed: a cell that holds a formula shows it, not its result.
   cells?: string[][];
   align?: Align[];
+  decimals?: number | null;
 }
 
 // Name of a column in a spreadsheet: A to Z, then AA, AB and so on.
-export function columnLetter(index: number): string {
-  let n = index + 1;
-  let out = ``;
-  while (n > 0) {
-    const rest = (n - 1) % 26;
-    out = String.fromCharCode(65 + rest) + out;
-    n = Math.floor((n - 1) / 26);
-  }
-  return out;
-}
+export const columnLetter = columnName;
 
 export class TableModal extends Modal {
   private rows: number;
@@ -57,18 +54,22 @@ export class TableModal extends Modal {
   private align: Align[];
   private values: TableOptions;
   private captionText: string;
+  private decimals: number | null;
   private squares: HTMLElement[][] = [];
   private label!: HTMLElement;
   private rowsField!: HTMLInputElement;
   private colsField!: HTMLInputElement;
   private dataBox!: HTMLElement;
   private warning!: HTMLElement;
-  private inputs: HTMLInputElement[][] = [];
+  private inputs: HTMLTextAreaElement[][] = [];
+  // Line under each cell of data that shows the result of its formula.
+  private results: HTMLElement[][] = [];
 
   constructor(app: App, private init: TableModalInit, private onSubmit: (choice: TableChoice) => void, private onOptions: (v: TableOptions) => void) {
     super(app);
     this.values = { ...init.options };
     this.captionText = init.captionText;
+    this.decimals = init.decimals ?? null;
     this.content = init.cells ? init.cells.map((r) => [...r]) : [];
     this.align = init.align ? [...init.align] : [];
     const rows = init.cells ? init.cells.length : 3;
@@ -101,6 +102,17 @@ export class TableModal extends Modal {
     toggle(t(`Ligne d'en-tête foncée, écriture blanche`), `header`);
     toggle(t(`Alternance de lignes légèrement contrastée`), `stripes`);
     toggle(t(`Nom du tableau, à renseigner au-dessus du tableau`), `caption`, (v) => captionRow.settingEl.toggleClass(`mmw-tmodal-hidden`, !v));
+    new Setting(options)
+      .setName(t(`Décimales des résultats des calculs`))
+      .addDropdown((d) => {
+        d.addOption(`auto`, t(`Automatique`));
+        for (let i = 0; i <= 4; i++) d.addOption(String(i), String(i));
+        d.setValue(this.decimals === null ? `auto` : String(this.decimals));
+        d.onChange((v) => {
+          this.decimals = v === `auto` ? null : Number(v);
+          this.refreshResults();
+        });
+      });
     const captionRow = new Setting(options).setName(t(`Nom du tableau`)).addText((x) => x.setValue(this.captionText).onChange((v) => (this.captionText = v)));
     captionRow.settingEl.toggleClass(`mmw-tmodal-hidden`, !this.values.caption);
 
@@ -139,7 +151,7 @@ export class TableModal extends Modal {
     contentEl.createEl(`h4`, { text: t(`Données du tableau`), cls: `mmw-tmodal-title` });
     this.dataBox = contentEl.createDiv({ cls: `mmw-tdatabox` });
     this.warning = contentEl.createDiv({ cls: `mmw-tmodal-warn` });
-    contentEl.createDiv({ cls: `mmw-tmodal-hint`, text: t(`Choisissez la taille avec la grille ou les deux nombres, puis tapez les données dans le tableau : les colonnes portent des lettres et les lignes de données des numéros, comme dans un tableur. Les lignes et colonnes supplémentaires peuvent aussi s'ajouter plus tard avec les triangles au bord du tableau ou le clic droit.`) });
+    contentEl.createDiv({ cls: `mmw-tmodal-hint`, text: t(`Choisissez la taille avec la grille ou les deux nombres, puis tapez les données dans le tableau : les colonnes portent des lettres et les lignes de données des numéros, comme dans un tableur. Une cellule qui commence par = est un calcul : =B1*C1 ou =SOMME(B1:B8). Les cellules se séparent par un point-virgule (=SOMME(B1;B3)) et les fonctions sont SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE et VAR. La note reçoit les résultats et garde les formules, qui se retrouvent en rouvrant cette fenêtre. Les lignes et colonnes supplémentaires peuvent aussi s'ajouter plus tard avec les triangles au bord du tableau ou le clic droit.`) });
 
     const buttons = contentEl.createDiv({ cls: `mmw-tbuttons` });
     buttons.createEl(`button`, { text: t(`Annuler`) }).addEventListener(`click`, () => this.close());
@@ -199,10 +211,12 @@ export class TableModal extends Modal {
     return n;
   }
 
-  // Draws the cells: letters above the columns, numbers beside the rows of data, the first row holding the titles.
+  // Draws the cells: letters above the columns, numbers beside the rows of data, the first row holding the titles. Each cell is a field
+  // that grows downwards when its text is long, and a cell of data that holds a formula shows its result under it.
   private renderData(): void {
     this.dataBox.empty();
     this.inputs = [];
+    this.results = [];
     const table = this.dataBox.createDiv({ cls: `mmw-tscroll` }).createEl(`table`, { cls: `mmw-tdata` });
     const head = table.createEl(`thead`).createEl(`tr`);
     head.createEl(`th`);
@@ -211,11 +225,20 @@ export class TableModal extends Modal {
     for (let r = 0; r < this.rows; r++) {
       const line = body.createEl(`tr`);
       line.createEl(`th`, { text: r === 0 ? t(`Titres`) : String(r), cls: `mmw-tnumber` });
-      const inputs: HTMLInputElement[] = [];
+      const inputs: HTMLTextAreaElement[] = [];
+      const results: HTMLElement[] = [];
       for (let c = 0; c < this.cols; c++) {
-        const input = line.createEl(`td`).createEl(`input`, { cls: r === 0 ? `mmw-tdata-head` : ``, attr: { type: `text` } });
+        const cell = line.createEl(`td`);
+        const input = cell.createEl(`textarea`, { cls: r === 0 ? `mmw-tdata-head` : ``, attr: { rows: `1`, spellcheck: `false` } });
         input.value = this.content[r]?.[c] ?? ``;
-        input.addEventListener(`input`, () => this.setCell(r, c, input.value));
+        results.push(cell.createDiv({ cls: `mmw-tresult` }));
+        input.addEventListener(`input`, () => {
+          // A cell holds one line: a line break pasted in it becomes a space.
+          if (/[\r\n]/.test(input.value)) input.value = input.value.replace(/\s*[\r\n]+\s*/g, ` `);
+          this.setCell(r, c, input.value);
+          this.grow(input);
+          this.refreshResults();
+        });
         // Enter goes to the cell below, as in a spreadsheet.
         input.addEventListener(`keydown`, (e) => {
           if (e.key !== `Enter` || e.ctrlKey || e.metaKey) return;
@@ -225,9 +248,33 @@ export class TableModal extends Modal {
         inputs.push(input);
       }
       this.inputs.push(inputs);
+      this.results.push(results);
     }
+    this.inputs.forEach((line) => line.forEach((input) => this.grow(input)));
+    this.refreshResults();
     const lost = this.lostCells();
     this.warning.setText(lost > 0 ? t(`Cellules remplies hors de la taille choisie : {0}. Elles seront supprimées à l'enregistrement.`, lost) : ``);
+  }
+
+  // A field as high as its text, so that a long formula is read in full.
+  private grow(input: HTMLTextAreaElement): void {
+    input.style.height = `auto`;
+    input.style.height = `${input.scrollHeight}px`;
+  }
+
+  // Shows under every formula its result, or the error code in red, with the decimal separator and the decimals chosen.
+  private refreshResults(): void {
+    if (this.results.length === 0) return;
+    const done = applyFormulas(fitCells(this.content, this.rows, this.cols), { decimals: this.decimals, comma: currentLang() === `fr` });
+    this.results.forEach((line, r) =>
+      line.forEach((box, c) => {
+        const typed = (this.content[r]?.[c] ?? ``).trim();
+        const isFormula = r > 0 && typed.startsWith(`=`);
+        const value = isFormula ? done.values[r][c] : ``;
+        box.setText(isFormula ? `= ${value}` : ``);
+        box.toggleClass(`is-error`, isFormula && value.startsWith(`#`));
+      })
+    );
   }
 
   private setCell(row: number, col: number, value: string): void {
@@ -246,6 +293,7 @@ export class TableModal extends Modal {
       captionText: this.captionText,
       cells: fitCells(this.content, this.rows, this.cols),
       align: Array.from({ length: this.cols }, (_c, i) => this.align[i] ?? `none`),
+      decimals: this.decimals,
     };
     this.close();
     this.onSubmit(choice);
