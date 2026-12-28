@@ -7,6 +7,7 @@ import { currentLang, t } from "./i18n";
 import { Align, fitCells } from "./table-edit";
 import { columnName } from "./table-formula";
 import type { TableStyle } from "./table-marker";
+import { SortDir, sortGrid } from "./table-sort";
 import { growGrid, plainResult, resolveTable, totalChoices } from "./table-totals";
 
 export const GRID_SIZE = 9;
@@ -255,7 +256,13 @@ export class TableModal extends Modal {
     const table = this.dataBox.createDiv({ cls: `mmw-tscroll` }).createEl(`table`, { cls: `mmw-tdata` });
     const head = table.createEl(`thead`).createEl(`tr`);
     head.createEl(`th`);
-    for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) head.createEl(`th`, { text: columnLetter(c), cls: `mmw-tletter` });
+    for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
+      const th = head.createEl(`th`, { cls: `mmw-tletter` });
+      // The columns of data can be sorted: one button for each direction, next to the letter.
+      if (c < this.cols) this.sortButton(th, c, `asc`);
+      th.createSpan({ text: columnLetter(c) });
+      if (c < this.cols) this.sortButton(th, c, `desc`);
+    }
     const body = table.createEl(`tbody`);
     for (let r = 0; r < this.rows; r++) {
       const line = body.createEl(`tr`);
@@ -305,6 +312,24 @@ export class TableModal extends Modal {
     this.refreshResults();
     const lost = this.lostCells();
     this.warning.setText(lost > 0 ? t(`Cellules remplies hors de la taille choisie : {0}. Elles seront supprimées à l'enregistrement.`, lost) : ``);
+  }
+
+  // Small button above a column that sorts the rows of data by it.
+  private sortButton(parent: HTMLElement, col: number, dir: SortDir): void {
+    const label = dir === `asc` ? t(`Trier la colonne par ordre croissant`) : t(`Trier la colonne par ordre décroissant`);
+    const button = parent.createEl(`button`, { cls: `mmw-tsort`, text: dir === `asc` ? `▲` : `▼`, attr: { type: `button`, title: label, "aria-label": label } });
+    button.addEventListener(`click`, () => this.sortColumn(col, dir));
+  }
+
+  // Sorts the rows of data of the window by a column, once: the titles stay first, the formulas follow their rows, and the results of the
+  // cells (not their formulas) decide the order.
+  private sortColumn(col: number, dir: SortDir): void {
+    const fitted = growGrid(fitCells(this.content, this.rows, this.cols), this.totalRow !== null, this.totalCol !== null);
+    const done = resolveTable(fitted, this.totalsStyle(), { decimals: this.decimals, comma: currentLang() === `fr` });
+    const sorted = sortGrid(this.content, done.values, col, dir, this.rows - 1);
+    if (!sorted) return;
+    this.content = sorted;
+    this.renderData();
   }
 
   // List of the functions of a row or of a column of totals, with the current choice selected.

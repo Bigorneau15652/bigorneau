@@ -5,6 +5,7 @@ import { captionWord } from "./export/insert";
 import { currentLang, t } from "./i18n";
 import { addColumn, addRow, adjustStyle, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, recalcTable, remapStyle, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
 import type { CellMapper } from "./table-formula";
+import { applyOrder, planSort, SortDir } from "./table-sort";
 import { hasTotals } from "./table-totals";
 import { pasteIntoTable, TablePaste } from "./table-paste";
 
@@ -49,6 +50,19 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
   // Where a cell goes when a row or a column is added, deleted or moved: only the number of the row or of the column changes.
   const byRow = (to: (r: number) => number | null): CellMapper => ({ row: to, col: (c) => c });
   const byCol = (to: (c: number) => number | null): CellMapper => ({ row: (r) => r, col: to });
+  // Sort of the rows of data by the column of the cell: done once, the titles stay first and the row of totals stays last, and the
+  // formulas follow their rows. Null when the rows are already in that order.
+  const sort = (dir: SortDir): ((current: string) => string | null) => (current) => {
+    const now = findTable(current, span.from);
+    if (!now) return null;
+    const style = tableContext(current, now).style;
+    const last = style.totalRow ? style.totalRow.row - 1 : now.rows.length - 1;
+    const plan = planSort(now.rows, col, dir, last);
+    if (!plan) return null;
+    const written = replaceTable(current, now, { rows: applyOrder(now.rows, plan), align: now.align });
+    return adjustStyle(written, span.from, (s) => remapStyle(s, { row: plan.mapRow, col: (c) => c }), comma);
+  };
+  const dataRows = Math.max(0, data.rows.length - 1 - (ctx.style.totalRow ? 1 : 0));
   const rowAt = (where: `above` | `below`): number => Math.max(1, where === `above` ? row : row + 1);
   const colAt = (where: `left` | `right`): number => (where === `left` ? col : col + 1);
   const style = (key: `header` | `stripes` | `equal`): ((current: string) => string | null) => (current) => {
@@ -75,6 +89,9 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
     { title: t(`Déplacer la ligne vers le bas`), icon: `arrow-down`, disabled: row < 1 || row >= data.rows.length - 1, run: apply((d) => moveRow(d, row, 1), byRow((r) => (r === row ? row + 1 : r === row + 1 ? row : r))) },
     { title: t(`Déplacer la colonne vers la gauche`), icon: `arrow-left`, disabled: col <= 0, run: apply((d) => moveColumn(d, col, -1), byCol((c) => (c === col ? col - 1 : c === col - 1 ? col : c))) },
     { title: t(`Déplacer la colonne vers la droite`), icon: `arrow-right`, disabled: col >= data.align.length - 1, run: apply((d) => moveColumn(d, col, 1), byCol((c) => (c === col ? col + 1 : c === col + 1 ? col : c))) },
+    { separator: true },
+    { title: t(`Trier la colonne par ordre croissant`), icon: `arrow-down-a-z`, disabled: dataRows < 2, run: sort(`asc`) },
+    { title: t(`Trier la colonne par ordre décroissant`), icon: `arrow-down-z-a`, disabled: dataRows < 2, run: sort(`desc`) },
     { separator: true },
     {
       title: t(`Alignement de la colonne`),
