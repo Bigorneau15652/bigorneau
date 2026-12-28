@@ -38,3 +38,18 @@ export function parseCalloutColors(css: string): Record<string, string> {
   }
   return out;
 }
+
+// Text of a CSS snippet that gives their colour to callout types, one rule for each type, as Obsidian and Callout Manager write them
+// (`--callout-color` as red, green and blue). Types that are not made of letters, digits, hyphens and underscores, and colours that are not
+// `#rrggbb`, are left out, so that nothing but plain values can be written into a style sheet.
+export function formatCalloutSnippet(colors: Record<string, string>): string {
+  const rules: string[] = [];
+  for (const type of Object.keys(colors).sort()) {
+    const color = /^#[0-9a-fA-F]{6}$/.test(colors[type]) ? colors[type].toLowerCase() : null;
+    if (!color || !/^[a-z0-9_-]{1,40}$/.test(type)) continue;
+    const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(`, `);
+    rules.push(`.callout[data-callout="${type}"] {\n  --callout-color: ${rgb};\n}\n`);
+  }
+  const header = `/* Colours of the custom callouts, written by the plugin Bigorneau. Change them from the window of the callout editor: this file is written again each time. */\n`;
+  return rules.length === 0 ? header : `${header}\n${rules.join(`\n`)}`;
+}

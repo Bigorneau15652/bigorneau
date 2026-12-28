@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calloutPaint } from "../src/export/callout";
-import { parseCalloutColors, parseCssColor } from "../src/export/callout-css";
+import { formatCalloutSnippet, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
 import { composeNote } from "../src/export/compose";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { renderHtml } from "../src/export/html/html-doc";
@@ -89,4 +89,13 @@ test(`la page HTML dessine un callout personnalise dans sa couleur`, () => {
   assert.ok(html.includes(`10, 140, 100`));
   const plain = renderHtml(buildExportDoc(NOTE, `N.md`), { images: new Map(), formulas: new Map() }).html;
   assert.ok(!plain.includes(`10, 140, 100`));
+});
+
+// The snippet that the callout editor writes is read back exactly, and nothing but plain values can reach the style sheet.
+test(`formatCalloutSnippet writes rules that parseCalloutColors reads back, and drops unsafe types and colours`, () => {
+  const css = formatCalloutSnippet({ grist: `#0A8C64`, "my-type": `#336699`, "bad type": `#112233`, "x}{y": `#112233`, red: `red`, short: `#fff` });
+  assert.deepEqual(parseCalloutColors(css), { grist: `#0a8c64`, "my-type": `#336699` });
+  assert.ok(css.includes(`--callout-color: 10, 140, 100;`));
+  assert.ok(!css.includes(`bad type`) && !css.includes(`x}{y`));
+  assert.deepEqual(parseCalloutColors(formatCalloutSnippet({})), {});
 });
