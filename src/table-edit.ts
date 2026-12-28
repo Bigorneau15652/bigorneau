@@ -269,9 +269,33 @@ export interface NewTable {
   rows: number;
   cols: number;
   style: TableStyle;
-  // Ajoute la ligne de legende (a remplir).
+  // Adds the caption line (to be filled in, or already written when `captionText` is given).
   caption: boolean;
+  captionText?: string;
   word?: string;
+  // Content of the cells (first row: the header) and alignment of the columns; without them the table is empty.
+  cells?: string[][];
+  align?: Align[];
+}
+
+// Cell typed in a window: an unescaped bar would split it in two and a line break would break the row of the table.
+export function cleanCell(text: string): string {
+  const flat = text.replace(/\r?\n|\r/g, `<br>`);
+  let out = ``;
+  for (let i = 0; i < flat.length; i++) {
+    // A bar already preceded by a backslash is kept as it is.
+    if (flat[i] === `\\` && flat[i + 1] === `|`) {
+      out += `\\|`;
+      i++;
+    } else if (flat[i] === `|`) out += `\\|`;
+    else out += flat[i];
+  }
+  return out.trim();
+}
+
+// Cells of an exact size (rows x columns): extra cells are cut, missing ones are empty.
+export function fitCells(cells: string[][] | undefined, rows: number, cols: number): string[][] {
+  return Array.from({ length: rows }, (_r, r) => Array.from({ length: cols }, (_c, c) => cells?.[r]?.[c] ?? ``));
 }
 
 // Bloc de texte d'un tableau neuf : repere de style, legende a remplir, tableau a cellules vides. `cursor` est le decalage, dans le
@@ -281,13 +305,15 @@ export function newTableBlock(n: NewTable, eol = `\n`): { text: string; cursor: 
   const marker = formatTableMarker(n.style);
   if (marker) parts.push(marker);
   let cursor = -1;
+  const typed = n.captionText !== undefined && n.captionText.trim() !== ``;
   if (n.caption) {
     const head = parts.length > 0 ? parts.join(eol + eol) + eol + eol : ``;
     const prefix = captionPrefix(n.word ?? `Tableau`);
-    parts.push(prefix);
-    cursor = head.length + prefix.length;
+    parts.push(typed ? `${prefix}${n.captionText?.trim()}` : prefix);
+    // The cursor waits in the caption only when its text is not already written.
+    if (!typed) cursor = head.length + prefix.length;
   }
-  const data: TableData = { rows: Array.from({ length: n.rows }, () => Array.from({ length: n.cols }, () => ``)), align: Array.from({ length: n.cols }, () => `none`) };
+  const data: TableData = { rows: fitCells(n.cells, n.rows, n.cols).map((r) => r.map(cleanCell)), align: Array.from({ length: n.cols }, (_c, i) => n.align?.[i] ?? `none`) };
   const table = renderTable(data, eol);
   const head = parts.length > 0 ? parts.join(eol + eol) + eol + eol : ``;
   if (cursor < 0) cursor = head.length + 2;
@@ -311,4 +337,37 @@ export function insertBlock(text: string, at: number, block: { text: string; cur
   const after = nextLine !== undefined && nextLine.text.trim() !== `` ? eol : ``;
   const insert = `${before}${block.text}${after}`;
   return { text: text.slice(0, from) + insert + text.slice(to), cursor: from + before.length + block.cursor, edit: { from, to, insert } };
+}
+
+// ---------------------------------------------------------------- full rewrite
+
+export interface TableSpec {
+  data: TableData;
+  style: TableStyle;
+  // Name of the table: null removes the caption line, an empty string adds one to fill in.
+  caption: string | null;
+  word?: string;
+}
+
+// Text of the note where the table that holds the given offset is entirely replaced: cells, alignment, style and name. The marker and
+// caption lines above the table are written, replaced or removed as the entries of the menu do. Returns null when the offset is not in
+// a table.
+export function rewriteTable(text: string, offset: number, spec: TableSpec): string | null {
+  const found = findTable(text, offset);
+  if (!found) return null;
+  const cols = Math.max(1, spec.data.align.length);
+  const data: TableData = { rows: fitCells(spec.data.rows, Math.max(1, spec.data.rows.length), cols).map((r) => r.map(cleanCell)), align: spec.data.align };
+  let out = replaceTable(text, found, data);
+  // The marker and caption lines are above the table: each change moves the table by the difference of length.
+  let at = found.from;
+  const step = (change: (current: string, span: TableSpan) => string): void => {
+    const now = findTable(out, at);
+    if (!now) return;
+    const next = change(out, now);
+    at += next.length - out.length;
+    out = next;
+  };
+  step((current, span) => setTableStyle(current, span, spec.style));
+  step((current, span) => setCaption(current, span, spec.caption, spec.word ?? `Tableau`));
+  return out;
 }
