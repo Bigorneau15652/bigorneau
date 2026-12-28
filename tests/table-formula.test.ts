@@ -228,16 +228,16 @@ test(`l'export recalcule les resultats perimes et n'imprime ni le repere ni les 
 test(`les formules suivent leurs cellules quand des lignes ou des colonnes bougent`, () => {
   const f = { D1: `=B1*C1`, D2: `=SOMME(B1:B2)+C2`, D3: `=SOMME(D1:D2)` };
   // A row is inserted before the row 2: what is on row 2 and below goes down by one.
-  const down = remapFormulas(f, (c, r) => ({ col: c, row: r >= 2 ? r + 1 : r }));
+  const down = remapFormulas(f, { row: (r) => (r >= 2 ? r + 1 : r), col: (c) => c });
   assert.deepEqual(down, { D1: `=B1*C1`, D3: `=SOMME(B1:B3)+C3`, D4: `=SOMME(D1:D3)` });
   // The row 2 is deleted: its formula goes, the cells it held become #REF in the formulas that use them.
-  const gone = remapFormulas(f, (c, r) => (r === 2 ? null : { col: c, row: r > 2 ? r - 1 : r }));
+  const gone = remapFormulas(f, { row: (r) => (r === 2 ? null : r > 2 ? r - 1 : r), col: (c) => c });
   assert.deepEqual(gone, { D1: `=B1*C1`, D2: `=SOMME(D1:#REF)` });
   // A column is inserted before the column B.
-  const right = remapFormulas({ C1: `=A1+B1` }, (c, r) => ({ col: c >= 1 ? c + 1 : c, row: r }));
+  const right = remapFormulas({ C1: `=A1+B1` }, { row: (r) => r, col: (c) => (c >= 1 ? c + 1 : c) });
   assert.deepEqual(right, { D1: `=A1+C1` });
   // The names of the functions are not references.
-  assert.deepEqual(remapFormulas({ B1: `=SOMME(A1:A3)` }, (c, r) => ({ col: c, row: r + 1 })), { B2: `=SOMME(A2:A4)` });
+  assert.deepEqual(remapFormulas({ B1: `=SOMME(A1:A3)` }, { row: (r) => r + 1, col: (c) => c }), { B2: `=SOMME(A2:A4)` });
   assert.deepEqual(dropFormulasIn(f, { row1: 2, row2: 3, col1: 0, col2: 3 }), { D1: `=B1*C1` });
   assert.deepEqual(dropFormulasIn(f, { row1: 1, row2: 3, col1: 0, col2: 1 }), f);
 });

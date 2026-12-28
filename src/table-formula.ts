@@ -4,6 +4,10 @@
 // English names accepted. This module does not depend on Obsidian: it is used by the window of the table, by the command that
 // recalculates a table and by the export, and it is tested with node --test.
 
+// Functions of a row or of a column of totals, as in the list of an Excel table: the name of the function in the formulas, in the order of
+// the list. An empty name means that nothing is calculated.
+export const TOTAL_FUNCTIONS = [`MOYENNE`, `NBVAL`, `NB`, `MAX`, `MIN`, `SOMME`, `ECARTYPE`, `VAR`];
+
 // Text shown in a cell whose formula cannot be calculated.
 export const ERR_SYNTAX = `#ERREUR`;
 export const ERR_VALUE = `#VALEUR`;
@@ -256,7 +260,8 @@ export function applyFormulas(cells: string[][], opts: FormulaOptions): Evaluate
     const key = cellReference(col, row);
     const ast = asts.get(key);
     if (ast === undefined) {
-      const raw = (cells[row]?.[col] ?? ``).trim();
+      // A result written in bold (the cells of a row or of a column of totals) is still a number.
+      const raw = (cells[row]?.[col] ?? ``).trim().replace(/^\*\*(.+)\*\*$/, `$1`);
       if (raw === ``) return { k: `empty` };
       const n = parseNumber(raw);
       return n === null ? { k: `text` } : { k: `num`, v: n };
@@ -396,8 +401,12 @@ export function mergeFormulas(rows: string[][], formulas: Record<string, string>
 
 // ---------------------------------------------------------------- rows and columns that move
 
-// Where a cell goes when rows or columns are added, deleted or moved: its new place, or null when the cell disappears.
-export type CellMapper = (col: number, row: number) => { col: number; row: number } | null;
+// Where the rows and the columns go when some are added, deleted or moved: the new number of a row (from 0, the titles) or of a column
+// (from 0), or null when it disappears. A change of rows leaves the columns where they are, and the other way round.
+export interface CellMapper {
+  row: (row: number) => number | null;
+  col: (col: number) => number | null;
+}
 
 const REF_IN_TEXT_RE = /([A-Za-z]{1,2})([0-9]{1,3})(?![0-9A-Za-z(])/g;
 
@@ -405,16 +414,21 @@ const REF_IN_TEXT_RE = /([A-Za-z]{1,2})([0-9]{1,3})(?![0-9A-Za-z(])/g;
 // theirs. A formula that uses a cell which disappeared keeps a #REF in its place and shows an error; a formula whose own cell disappeared
 // is dropped.
 export function remapFormulas(formulas: Record<string, string>, map: CellMapper): Record<string, string> {
+  const where = (col: number, row: number): { col: number; row: number } | null => {
+    const c = map.col(col);
+    const r = map.row(row);
+    return c === null || r === null ? null : { col: c, row: r };
+  };
   const out: Record<string, string> = {};
   for (const [key, formula] of Object.entries(formulas)) {
     const at = parseReference(key);
-    const to = at ? map(at.col, at.row) : null;
+    const to = at ? where(at.col, at.row) : null;
     if (!to) continue;
     out[cellReference(to.col, to.row)] = formula.replace(REF_IN_TEXT_RE, (match: string, _letters: string, _digits: string, offset: number) => {
       // A reference never follows a letter or a digit: that would be the end of a longer word.
       if (offset > 0 && /[A-Za-z0-9]/.test(formula[offset - 1])) return match;
       const ref = parseReference(match);
-      const moved = ref ? map(ref.col, ref.row) : null;
+      const moved = ref ? where(ref.col, ref.row) : null;
       return ref ? (moved ? cellReference(moved.col, moved.row) : `#REF`) : match;
     });
   }

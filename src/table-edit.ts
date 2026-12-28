@@ -1,8 +1,9 @@
 // Edition des tableaux Markdown dans le texte d'une note : retrouver le tableau sous le curseur, ajouter, supprimer et deplacer des
 // lignes et des colonnes, regler l'alignement, ecrire le style (repere %% mmw-table %%) et la legende (ligne « Tableau : ... »), et
 // creer un tableau. Ce module ne depend pas d'Obsidian : il se teste avec node --test.
-import { applyFormulas, mergeFormulas } from "./table-formula";
+import { CellMapper, mergeFormulas, remapFormulas } from "./table-formula";
 import { formatTableMarker, parseTableMarker, TableStyle } from "./table-marker";
+import { hasTotals, resolveTable } from "./table-totals";
 
 export type Align = `none` | `left` | `center` | `right`;
 
@@ -284,7 +285,7 @@ export interface NewTable {
 // Rows of a table as they are typed (a formula starts with `=`) turned into what the note holds: each formula is replaced by its result
 // and the style carries the formulas and the number of decimals, so that the window finds them again. Titles are never formulas.
 export function resolveFormulas(rows: string[][], style: TableStyle, comma: boolean): { rows: string[][]; style: TableStyle } {
-  const done = applyFormulas(rows, { decimals: style.decimals ?? null, comma });
+  const done = resolveTable(rows, style, { decimals: style.decimals ?? null, comma });
   const next: TableStyle = { ...style };
   delete next.formulas;
   if (Object.keys(done.formulas).length > 0) next.formulas = done.formulas;
@@ -392,14 +393,15 @@ export function rewriteTable(text: string, offset: number, spec: TableSpec): str
 
 // ---------------------------------------------------------------- recalculation
 
-// Text of the note where the formulas of the table that holds the given offset are calculated again from the cells. Only the cells that
-// hold a formula change. Returns null when the offset is not in a table, when the table has no formula or when no result changes.
+// Text of the note where the formulas and the totals of the table that holds the given offset are calculated again from the cells. Only
+// the cells that hold a formula or a total change. Returns null when the offset is not in a table, when the table has neither formula nor
+// totals or when no result changes.
 export function recalcTable(text: string, offset: number, comma: boolean): string | null {
   const found = findTable(text, offset);
   if (!found) return null;
   const ctx = tableContext(text, found);
-  if (!ctx.style.formulas) return null;
-  const done = applyFormulas(mergeFormulas(found.rows, ctx.style.formulas), { decimals: ctx.style.decimals ?? null, comma });
+  if (!ctx.style.formulas && !hasTotals(ctx.style)) return null;
+  const done = resolveTable(mergeFormulas(found.rows, ctx.style.formulas), ctx.style, { decimals: ctx.style.decimals ?? null, comma });
   const changed = done.values.some((row, r) => row.some((cell, c) => cell !== found.rows[r][c]));
   return changed ? replaceTable(text, found, { rows: done.values, align: found.align }) : null;
 }
@@ -407,12 +409,12 @@ export function recalcTable(text: string, offset: number, comma: boolean): strin
 // The same for every table of the note that has formulas (used by the export, so that the results are always right). A marker is
 // followed, after blank lines and the name of the table, by its table.
 export function recalcAll(text: string, comma: boolean): string {
-  if (!text.includes(`"formulas"`)) return text;
+  if (!text.includes(`"formulas"`) && !text.includes(`"totalRow"`) && !text.includes(`"totalCol"`)) return text;
   const lines = linesOf(text);
   const starts: number[] = [];
   lines.forEach((line, i) => {
     const marker = line.text.includes(`mmw-table`) ? parseTableMarker(line.text) : null;
-    if (!marker?.formulas) return;
+    if (!marker || (!marker.formulas && !hasTotals(marker))) return;
     let j = i + 1;
     while (j < lines.length && (lines[j].text.trim() === `` || CAPTION_RE.test(lines[j].text.trim()))) j++;
     if (j < lines.length && lines[j].text.trim().startsWith(`|`)) starts.push(lines[j].start);
@@ -423,18 +425,79 @@ export function recalcAll(text: string, comma: boolean): string {
   return out;
 }
 
-// Text of the note where the formulas kept in the marker of the table at the given offset are changed by `adjust` (rows moved, cells
-// overwritten) and the results are calculated again. Without formulas the text is returned as it is.
-export function adjustFormulas(text: string, offset: number, adjust: (formulas: Record<string, string>) => Record<string, string>, comma: boolean): string {
+// Style of a table after rows or columns were added, deleted or moved: the formulas follow their cells and the row and the column of
+// totals follow their row and their column (a deleted one is dropped, its totals with it).
+export function remapStyle(style: TableStyle, map: CellMapper): TableStyle {
+  const out: TableStyle = { ...style };
+  if (style.formulas) {
+    const formulas = remapFormulas(style.formulas, map);
+    if (Object.keys(formulas).length > 0) out.formulas = formulas;
+    else delete out.formulas;
+  }
+  if (style.totalRow) {
+    const row = map.row(style.totalRow.row);
+    if (row === null) delete out.totalRow;
+    else out.totalRow = { row, fn: style.totalRow.fn };
+  }
+  if (style.totalCol) {
+    const col = map.col(style.totalCol.col);
+    if (col === null) delete out.totalCol;
+    else out.totalCol = { col, fn: style.totalCol.fn };
+  }
+  return out;
+}
+
+// Text of the note where the style of the table at the given offset (formulas, row and column of totals) is changed by `adjust` after rows
+// moved or cells were overwritten, and the results are calculated again. Without formulas or totals the text is returned as it is.
+export function adjustStyle(text: string, offset: number, adjust: (style: TableStyle) => TableStyle, comma: boolean): string {
   const found = findTable(text, offset);
   if (!found) return text;
   const ctx = tableContext(text, found);
-  if (!ctx.style.formulas) return text;
-  const next = adjust(ctx.style.formulas);
-  const style: TableStyle = { ...ctx.style };
-  if (Object.keys(next).length > 0) style.formulas = next;
-  else delete style.formulas;
-  const written = setTableStyle(text, found, style);
+  if (!ctx.style.formulas && !hasTotals(ctx.style)) return text;
+  const written = setTableStyle(text, found, adjust(ctx.style));
   // The marker is above the table: the table moves by the difference of length.
   return recalcTable(written, found.from + (written.length - text.length), comma) ?? written;
+}
+
+// Table where the row of totals is the last row and the column of totals the last column, the other rows and columns keeping their order
+// (the window of the table always shows them at the end). The formulas and the style follow the cells. A row or a column of totals that is
+// not in the table is dropped.
+export function normalizeTotals(data: TableData, style: TableStyle): { data: TableData; style: TableStyle } {
+  const rows = data.rows.length;
+  const cols = data.align.length;
+  const t = style.totalRow && style.totalRow.row < rows ? style.totalRow.row : -1;
+  const c = style.totalCol && style.totalCol.col < cols ? style.totalCol.col : -1;
+  const rowTo = (r: number): number => (t < 0 ? r : r === t ? rows - 1 : r > t ? r - 1 : r);
+  const colTo = (k: number): number => (c < 0 ? k : k === c ? cols - 1 : k > c ? k - 1 : k);
+  const moved: string[][] = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ``));
+  data.rows.forEach((row, r) => row.forEach((cell, k) => (moved[rowTo(r)][colTo(k)] = cell)));
+  const align: Align[] = Array.from({ length: cols }, () => `none` as Align);
+  data.align.forEach((a, k) => (align[colTo(k)] = a));
+  const next = remapStyle(style, { row: rowTo, col: colTo });
+  if (t < 0) delete next.totalRow;
+  if (c < 0) delete next.totalCol;
+  return { data: { rows: moved, align }, style: next };
+}
+
+// Text of the note with a row added at the end of the table at the given offset, above the row of totals when that one is the last row,
+// so that the new row is part of the totals. Null when the offset is not in a table.
+export function appendRow(text: string, offset: number, comma: boolean): string | null {
+  const found = findTable(text, offset);
+  if (!found) return null;
+  const last = found.rows.length - 1;
+  const ctx = tableContext(text, found);
+  const above = ctx.style.totalRow !== undefined && ctx.style.totalRow.row === last;
+  const written = replaceTable(text, found, addRow({ rows: found.rows, align: found.align }, last, above ? `above` : `below`));
+  return above ? adjustStyle(written, offset, (s) => remapStyle(s, { row: (r) => (r >= last ? r + 1 : r), col: (k) => k }), comma) : written;
+}
+
+// The same for a column added at the end, on the left of the column of totals when that one is the last column.
+export function appendColumn(text: string, offset: number, comma: boolean): string | null {
+  const found = findTable(text, offset);
+  if (!found) return null;
+  const last = found.align.length - 1;
+  const ctx = tableContext(text, found);
+  const left = ctx.style.totalCol !== undefined && ctx.style.totalCol.col === last;
+  const written = replaceTable(text, found, addColumn({ rows: found.rows, align: found.align }, last, left ? `left` : `right`));
+  return left ? adjustStyle(written, offset, (s) => remapStyle(s, { row: (r) => r, col: (k) => (k >= last ? k + 1 : k) }), comma) : written;
 }

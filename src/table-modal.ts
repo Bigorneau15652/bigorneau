@@ -5,7 +5,9 @@
 import { App, Modal, Setting } from "obsidian";
 import { currentLang, t } from "./i18n";
 import { Align, fitCells } from "./table-edit";
-import { applyFormulas, columnName } from "./table-formula";
+import { columnName } from "./table-formula";
+import type { TableStyle } from "./table-marker";
+import { growGrid, plainResult, resolveTable, totalChoices } from "./table-totals";
 
 export const GRID_SIZE = 9;
 export const MAX_ROWS = 60;
@@ -27,6 +29,10 @@ export interface TableChoice extends TableOptions {
   align: Align[];
   // Number of decimals of the results of the formulas (0 to 4), or null for automatic.
   decimals: number | null;
+  // Function of the row of totals and of the column of totals (`` for none), or null when the table has no such row or column. `rows`
+  // and `cols` do not count them, but `cells` and `align` do.
+  totalRow: string | null;
+  totalCol: string | null;
 }
 
 export interface TableModalInit {
@@ -35,9 +41,12 @@ export interface TableModalInit {
   options: TableOptions;
   captionText: string;
   // Cells as they are typed: a cell that holds a formula shows it, not its result.
+  // Without the row and the column of totals, which are written again from `totalRow` and `totalCol`.
   cells?: string[][];
   align?: Align[];
   decimals?: number | null;
+  totalRow?: string | null;
+  totalCol?: string | null;
 }
 
 // Name of a column in a spreadsheet: A to Z, then AA, AB and so on.
@@ -55,6 +64,9 @@ export class TableModal extends Modal {
   private values: TableOptions;
   private captionText: string;
   private decimals: number | null;
+  // Function of the row and of the column of totals: null when there is none, an empty text for "nothing calculated".
+  private totalRow: string | null;
+  private totalCol: string | null;
   private squares: HTMLElement[][] = [];
   private label!: HTMLElement;
   private rowsField!: HTMLInputElement;
@@ -64,12 +76,16 @@ export class TableModal extends Modal {
   private inputs: HTMLTextAreaElement[][] = [];
   // Line under each cell of data that shows the result of its formula.
   private results: HTMLElement[][] = [];
+  // Cells of the row and of the column of totals that show a result, by row and column of the whole grid.
+  private totalBoxes = new Map<string, HTMLElement>();
 
   constructor(app: App, private init: TableModalInit, private onSubmit: (choice: TableChoice) => void, private onOptions: (v: TableOptions) => void) {
     super(app);
     this.values = { ...init.options };
     this.captionText = init.captionText;
     this.decimals = init.decimals ?? null;
+    this.totalRow = init.totalRow ?? null;
+    this.totalCol = init.totalCol ?? null;
     this.content = init.cells ? init.cells.map((r) => [...r]) : [];
     this.align = init.align ? [...init.align] : [];
     const rows = init.cells ? init.cells.length : 3;
@@ -113,6 +129,22 @@ export class TableModal extends Modal {
           this.refreshResults();
         });
       });
+    new Setting(options)
+      .setName(t(`Ligne de total, en bas du tableau`))
+      .addToggle((x) =>
+        x.setValue(this.totalRow !== null).onChange((v) => {
+          this.totalRow = v ? `SOMME` : null;
+          this.renderData();
+        })
+      );
+    new Setting(options)
+      .setName(t(`Colonne de total, à droite du tableau`))
+      .addToggle((x) =>
+        x.setValue(this.totalCol !== null).onChange((v) => {
+          this.totalCol = v ? `SOMME` : null;
+          this.renderData();
+        })
+      );
     const captionRow = new Setting(options).setName(t(`Nom du tableau`)).addText((x) => x.setValue(this.captionText).onChange((v) => (this.captionText = v)));
     captionRow.settingEl.toggleClass(`mmw-tmodal-hidden`, !this.values.caption);
 
@@ -151,7 +183,7 @@ export class TableModal extends Modal {
     contentEl.createEl(`h4`, { text: t(`Données du tableau`), cls: `mmw-tmodal-title` });
     this.dataBox = contentEl.createDiv({ cls: `mmw-tdatabox` });
     this.warning = contentEl.createDiv({ cls: `mmw-tmodal-warn` });
-    contentEl.createDiv({ cls: `mmw-tmodal-hint`, text: t(`Choisissez la taille avec la grille ou les deux nombres, puis tapez les données dans le tableau : les colonnes portent des lettres et les lignes de données des numéros, comme dans un tableur. Une cellule qui commence par = est un calcul : =B1*C1 ou =SOMME(B1:B8). Les cellules se séparent par un point-virgule (=SOMME(B1;B3)) et les fonctions sont SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE et VAR. La note reçoit les résultats et garde les formules, qui se retrouvent en rouvrant cette fenêtre. Les lignes et colonnes supplémentaires peuvent aussi s'ajouter plus tard avec les triangles au bord du tableau ou le clic droit.`) });
+    contentEl.createDiv({ cls: `mmw-tmodal-hint`, text: t(`Choisissez la taille avec la grille ou les deux nombres, puis tapez les données dans le tableau : les colonnes portent des lettres et les lignes de données des numéros, comme dans un tableur. Une cellule qui commence par = est un calcul : =B1*C1 ou =SOMME(B1:B8). Les cellules se séparent par un point-virgule (=SOMME(B1;B3)) et les fonctions sont SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE et VAR. La note reçoit les résultats et garde les formules, qui se retrouvent en rouvrant cette fenêtre. Une ligne de total ou une colonne de total applique une seule fonction à toute la ligne ou à toute la colonne, choisie dans la liste de sa première case ; la première colonne sert de libellé et n'est jamais additionnée. Les lignes et colonnes supplémentaires peuvent aussi s'ajouter plus tard avec les triangles au bord du tableau ou le clic droit.`) });
 
     const buttons = contentEl.createDiv({ cls: `mmw-tbuttons` });
     buttons.createEl(`button`, { text: t(`Annuler`) }).addEventListener(`click`, () => this.close());
@@ -212,15 +244,18 @@ export class TableModal extends Modal {
   }
 
   // Draws the cells: letters above the columns, numbers beside the rows of data, the first row holding the titles. Each cell is a field
-  // that grows downwards when its text is long, and a cell of data that holds a formula shows its result under it.
+  // that grows downwards when its text is long, and a cell of data that holds a formula shows its result under it. A row of totals at the
+  // bottom and a column of totals on the right are added when they are asked for: the first cell of the row and the top cell of the column
+  // hold the list of functions, the others show the results.
   private renderData(): void {
     this.dataBox.empty();
     this.inputs = [];
     this.results = [];
+    this.totalBoxes = new Map();
     const table = this.dataBox.createDiv({ cls: `mmw-tscroll` }).createEl(`table`, { cls: `mmw-tdata` });
     const head = table.createEl(`thead`).createEl(`tr`);
     head.createEl(`th`);
-    for (let c = 0; c < this.cols; c++) head.createEl(`th`, { text: columnLetter(c), cls: `mmw-tletter` });
+    for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) head.createEl(`th`, { text: columnLetter(c), cls: `mmw-tletter` });
     const body = table.createEl(`tbody`);
     for (let r = 0; r < this.rows; r++) {
       const line = body.createEl(`tr`);
@@ -247,13 +282,48 @@ export class TableModal extends Modal {
         });
         inputs.push(input);
       }
+      // Column of totals: the list of functions on the row of titles, the results below.
+      if (this.totalCol !== null) {
+        const cell = line.createEl(`td`, { cls: `mmw-ttotal-cell` });
+        if (r === 0) this.totalList(cell, this.totalCol, (v) => (this.totalCol = v));
+        else this.totalBoxes.set(`${r},${this.cols}`, cell.createDiv({ cls: `mmw-ttotal` }));
+      }
       this.inputs.push(inputs);
       this.results.push(results);
+    }
+    // Row of totals: the list of functions in the first cell, the results in the others.
+    if (this.totalRow !== null) {
+      const line = body.createEl(`tr`);
+      line.createEl(`th`, { text: String(this.rows), cls: `mmw-tnumber` });
+      for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
+        const cell = line.createEl(`td`, { cls: `mmw-ttotal-cell` });
+        if (c === 0) this.totalList(cell, this.totalRow, (v) => (this.totalRow = v));
+        else this.totalBoxes.set(`${this.rows},${c}`, cell.createDiv({ cls: `mmw-ttotal` }));
+      }
     }
     this.inputs.forEach((line) => line.forEach((input) => this.grow(input)));
     this.refreshResults();
     const lost = this.lostCells();
     this.warning.setText(lost > 0 ? t(`Cellules remplies hors de la taille choisie : {0}. Elles seront supprimées à l'enregistrement.`, lost) : ``);
+  }
+
+  // List of the functions of a row or of a column of totals, with the current choice selected.
+  private totalList(parent: HTMLElement, current: string, set: (fn: string) => void): void {
+    const list = parent.createEl(`select`, { cls: `mmw-ttotal-list` });
+    for (const choice of totalChoices()) list.createEl(`option`, { text: choice.label, attr: { value: choice.value } });
+    list.value = current;
+    list.addEventListener(`change`, () => {
+      set(list.value);
+      this.refreshResults();
+    });
+  }
+
+  // Style that the row and the column of totals give to the table, for the size chosen.
+  private totalsStyle(): TableStyle {
+    const style: TableStyle = {};
+    if (this.totalRow !== null) style.totalRow = { row: this.rows, fn: this.totalRow };
+    if (this.totalCol !== null) style.totalCol = { col: this.cols, fn: this.totalCol };
+    return style;
   }
 
   // A field as high as its text, so that a long formula is read in full.
@@ -262,10 +332,12 @@ export class TableModal extends Modal {
     input.style.height = `${input.scrollHeight}px`;
   }
 
-  // Shows under every formula its result, or the error code in red, with the decimal separator and the decimals chosen.
+  // Shows under every formula its result, or the error code in red, and the results of the totals, with the decimal separator and the
+  // decimals chosen.
   private refreshResults(): void {
     if (this.results.length === 0) return;
-    const done = applyFormulas(fitCells(this.content, this.rows, this.cols), { decimals: this.decimals, comma: currentLang() === `fr` });
+    const cells = growGrid(fitCells(this.content, this.rows, this.cols), this.totalRow !== null, this.totalCol !== null);
+    const done = resolveTable(cells, this.totalsStyle(), { decimals: this.decimals, comma: currentLang() === `fr` });
     this.results.forEach((line, r) =>
       line.forEach((box, c) => {
         const typed = (this.content[r]?.[c] ?? ``).trim();
@@ -275,6 +347,12 @@ export class TableModal extends Modal {
         box.toggleClass(`is-error`, isFormula && value.startsWith(`#`));
       })
     );
+    this.totalBoxes.forEach((box, key) => {
+      const [r, c] = key.split(`,`).map(Number);
+      const value = plainResult(done.values[r]?.[c] ?? ``);
+      box.setText(value);
+      box.toggleClass(`is-error`, value.startsWith(`#`));
+    });
   }
 
   private setCell(row: number, col: number, value: string): void {
@@ -291,9 +369,12 @@ export class TableModal extends Modal {
       cols: this.cols,
       ...this.values,
       captionText: this.captionText,
-      cells: fitCells(this.content, this.rows, this.cols),
-      align: Array.from({ length: this.cols }, (_c, i) => this.align[i] ?? `none`),
+      // The row and the column of totals are part of the table written in the note, with empty cells that are calculated there.
+      cells: growGrid(fitCells(this.content, this.rows, this.cols), this.totalRow !== null, this.totalCol !== null),
+      align: Array.from({ length: this.cols + (this.totalCol !== null ? 1 : 0) }, (_c, i) => (i < this.cols ? this.align[i] ?? `none` : `right`)),
       decimals: this.decimals,
+      totalRow: this.totalRow,
+      totalCol: this.totalCol,
     };
     this.close();
     this.onSubmit(choice);
