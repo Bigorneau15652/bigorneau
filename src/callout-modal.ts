@@ -44,6 +44,7 @@ const TEXTS = {
   lookHelp: { fr: `Le choix est écrit dans une ligne de commentaire sous la première ligne, que Obsidian ne montre pas.`, en: `The choice is written in a line of comment under the first line, which Obsidian does not show.` },
   colour: { fr: `Couleur`, en: `Colour` },
   typeColor: { fr: `Couleur du type`, en: `Colour of the type` },
+  moreColors: { fr: `Plus de couleurs…`, en: `More colours…` },
   typeColorApply: { fr: `Appliquer à ce type`, en: `Apply to this type` },
   typeColorReset: { fr: `Rétablir`, en: `Reset` },
   typeColorHelp: { fr: `La couleur s'applique à tous les callouts de ce type, dans l'export et dans Obsidian. Elle est écrite dans l'extrait CSS bigorneau-callouts du coffre.`, en: `The colour applies to all the callouts of this type, in the export and in Obsidian. It is written in the CSS snippet bigorneau-callouts of the vault.` },
@@ -132,7 +133,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
         const colorRow = left.createDiv({ cls: `mmw-chart-row` });
         colorRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`typeColor`) });
         const colorBar = colorRow.createDiv({ cls: `mmw-colorbar` });
-        this.typeColorInput = colorBar.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`typeColor`) } });
+        this.typeColorInput = colorBar.createEl(`input`, { cls: `mmw-picker-hidden`, attr: { type: `color`, tabindex: `-1`, "aria-hidden": `true` } });
         this.typeColorInput.addEventListener(`input`, () => {
           colors[this.typeKey()] = this.typeColorInput.value;
           this.refresh();
@@ -180,7 +181,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       this.colorRow = left.createDiv({ cls: `mmw-chart-row` });
       this.colorRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`colour`) });
       const freeBar = this.colorRow.createDiv({ cls: `mmw-colorbar` });
-      const color = freeBar.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`colour`) } });
+      const color = freeBar.createEl(`input`, { cls: `mmw-picker-hidden`, attr: { type: `color`, tabindex: `-1`, "aria-hidden": `true` } });
       color.value = /^#[0-9a-fA-F]{6}$/.test(this.form.color) ? this.form.color : `#448aff`;
       color.addEventListener(`input`, () => {
         this.form.color = color.value;
@@ -204,12 +205,13 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       this.refresh();
     }
 
-    // Ready-made colours next to a colour picker: a click sets the colour of the picker, as if it had been chosen with it. The one that is
-    // the colour of the picker is marked. Returns the function that marks it again after the picker was set by the program.
+    // Ready-made colours, then a "+" button that opens the colour picker (kept out of sight in `input`) for any other colour. A click on a
+    // colour sets the colour of the picker, as if it had been chosen with it. The one that is the colour of the picker is circled; when it is
+    // none of them the "+" button shows it, circled. Returns the function that marks it again after the picker was set by the program.
     private addSwatches(row: HTMLElement, input: HTMLInputElement): () => void {
-      const wrap = row.createDiv({ cls: `mmw-swatches` });
+      const wrap = row.createDiv({ cls: `mmw-cswatches` });
       const buttons = CALLOUT_SWATCHES.map((hex) => {
-        const b = wrap.createEl(`button`, { cls: `mmw-swatch`, attr: { type: `button`, title: hex, "aria-label": hex } });
+        const b = wrap.createEl(`button`, { cls: `mmw-cswatch`, attr: { type: `button`, title: hex, "aria-label": hex } });
         b.style.background = hex;
         b.addEventListener(`click`, () => {
           input.value = hex;
@@ -217,8 +219,18 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
         });
         return { b, hex };
       });
+      const more = wrap.createEl(`button`, { cls: `mmw-cswatch mmw-cswatch-more`, text: `+`, attr: { type: `button`, title: tr(`moreColors`), "aria-label": tr(`moreColors`) } });
+      more.addEventListener(`click`, () => {
+        if (typeof input.showPicker === `function`) input.showPicker();
+        else input.click();
+      });
       const mark = (): void => {
-        for (const x of buttons) x.b.toggleClass(`is-active`, x.hex === input.value.toLowerCase());
+        const value = input.value.toLowerCase();
+        for (const x of buttons) x.b.toggleClass(`is-active`, x.hex === value);
+        const other = !CALLOUT_SWATCHES.includes(value);
+        more.toggleClass(`is-active`, other);
+        more.style.background = other ? value : ``;
+        more.setText(other ? `` : `+`);
       };
       input.addEventListener(`input`, mark);
       mark();

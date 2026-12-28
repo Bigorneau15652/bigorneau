@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { CALLOUT_SWATCHES, calloutPaint } from "../src/export/callout";
 import { formatCalloutSnippet, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
@@ -108,3 +109,12 @@ test(`CALLOUT_SWATCHES holds the eight classic colours of the callouts`, () => {
   assert.deepEqual(CALLOUT_SWATCHES.slice(0, 2), [`#448aff`, `#00b0ff`]);
   assert.equal(CALLOUT_SWATCHES[7], `#767676`);
 });
+
+// The buttons of the callout editor have classes of their own: the palette of the panel of controls uses `mmw-swatch`, and sharing the name
+// changed the look of that palette in version 0.50.2.
+test(`the callout editor does not reuse the classes of the palette of the panel of controls`, () => {
+  const modal = readFileSync(`src/callout-modal.ts`, `utf8`);
+  assert.ok(!/mmw-swatch/.test(modal));
+  assert.ok(/mmw-cswatch/.test(modal));
+});
+

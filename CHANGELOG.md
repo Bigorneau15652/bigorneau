@@ -3,6 +3,16 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.50.3
+
+Changed: the ready-made colours of the callout editor are simpler. The large round that showed the chosen colour is gone, since the callout shown on the right of the window already takes that colour. The eight classic colours stay, the one in use is circled, and a new button with a plus sign opens the colour picker to choose any other colour; when the colour in use is none of the eight, the plus button shows it, circled.
+
+Fixed: version 0.50.2 gave its buttons the class names of the colour palette of the panel of controls, which changed the look of that palette (round buttons of 20 pixels instead of rounded squares of 26 pixels). The callout editor now has class names of its own, and the palette of the panel of controls is as before.
+
+Modifié : les couleurs toutes prêtes de l'éditeur de callouts sont plus simples. Le grand rond qui montrait la couleur choisie disparaît, puisque le callout affiché à droite de la fenêtre prend déjà cette couleur. Les huit couleurs classiques restent, celle qui est utilisée est entourée ; un nouveau bouton avec un signe plus ouvre le sélecteur de couleur pour choisir n'importe quelle autre couleur ; quand la couleur utilisée n'est aucune des huit, le bouton plus la montre, entourée.
+
+Corrigé : la version 0.50.2 avait donné à ses boutons les noms de classes de la palette de couleurs du panneau de contrôles, ce qui changeait l'aspect de cette palette (boutons ronds de 20 pixels au lieu de carrés arrondis de 26 pixels). L'éditeur de callouts a maintenant ses propres noms de classes ; la palette du panneau de contrôles est comme avant.
+
 ## 0.50.2
 
 Added: ready-made colours in the callout editor. Next to the colour picker of the type, and next to the one of the free colour of a callout, eight round buttons give the classic colours of the callouts of Obsidian (blue, cyan, teal, green, orange, red, purple and grey); a click chooses the colour, the one in use is circled, and the picker still allows any other colour. The buttons use exactly the colours of the types of the theme of Obsidian.

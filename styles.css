@@ -3152,7 +3152,8 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   border-radius: 50%;
 }
 
-/* Colour picker, ready-made colours and buttons of the callout editor, in the second column of a row. */
+/* Ready-made colours and buttons of the callout editor, in the second column of a row. The classes `mmw-cswatch` are its own: the palette of
+   the panel of controls uses `mmw-swatch`. */
 .mmw-colorbar {
   display: flex;
   flex-wrap: wrap;
@@ -3160,22 +3161,31 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   align-items: center;
 }
 
-.mmw-swatches {
+/* The colour picker itself stays out of sight: the "+" button opens it. */
+.mmw-picker-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mmw-cswatches {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
 
-.mmw-swatch {
+.mmw-cswatch {
   box-sizing: border-box;
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  max-width: 20px;
-  min-height: 20px;
-  max-height: 20px;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  max-width: 22px;
+  min-height: 22px;
+  max-height: 22px;
   padding: 0;
   border: 1px solid var(--background-modifier-border);
   border-radius: 50%;
@@ -3184,9 +3194,20 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   cursor: pointer;
 }
 
-.mmw-swatch.is-active {
+.mmw-cswatch.is-active {
   outline: 2px solid var(--text-normal, #888888);
   outline-offset: 1px;
+}
+
+.mmw-cswatch-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background-primary);
+  color: var(--text-normal, inherit);
+  font-size: 15px;
+  font-weight: bold;
+  line-height: 1;
 }
 
 .mmw-chart-plus {
