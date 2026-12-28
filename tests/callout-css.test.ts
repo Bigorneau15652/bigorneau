@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calloutPaint } from "../src/export/callout";
+import { CALLOUT_SWATCHES, calloutPaint } from "../src/export/callout";
 import { formatCalloutSnippet, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
 import { composeNote } from "../src/export/compose";
 import { buildExportDoc } from "../src/export/doc-tree";
@@ -98,4 +98,13 @@ test(`formatCalloutSnippet writes rules that parseCalloutColors reads back, and 
   assert.ok(css.includes(`--callout-color: 10, 140, 100;`));
   assert.ok(!css.includes(`bad type`) && !css.includes(`x}{y`));
   assert.deepEqual(parseCalloutColors(formatCalloutSnippet({})), {});
+});
+
+// The ready-made colours of the editor are eight different colours of the theme of Obsidian, each one written as #rrggbb.
+test(`CALLOUT_SWATCHES holds the eight classic colours of the callouts`, () => {
+  assert.equal(CALLOUT_SWATCHES.length, 8);
+  assert.equal(new Set(CALLOUT_SWATCHES).size, 8);
+  for (const c of CALLOUT_SWATCHES) assert.match(c, /^#[0-9a-f]{6}$/);
+  assert.deepEqual(CALLOUT_SWATCHES.slice(0, 2), [`#448aff`, `#00b0ff`]);
+  assert.equal(CALLOUT_SWATCHES[7], `#767676`);
 });

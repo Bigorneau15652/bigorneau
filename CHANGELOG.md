@@ -3,6 +3,16 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.50.2
+
+Added: ready-made colours in the callout editor. Next to the colour picker of the type, and next to the one of the free colour of a callout, eight round buttons give the classic colours of the callouts of Obsidian (blue, cyan, teal, green, orange, red, purple and grey); a click chooses the colour, the one in use is circled, and the picker still allows any other colour. The buttons use exactly the colours of the types of the theme of Obsidian.
+
+Nothing else changes.
+
+Ajouté : des couleurs toutes prêtes dans l'éditeur de callouts. À côté du sélecteur de couleur du type, et à côté de celui de la couleur libre d'un callout, huit boutons ronds donnent les couleurs classiques des callouts d'Obsidian (bleu, cyan, turquoise, vert, orange, rouge, violet et gris) ; un clic choisit la couleur, celle qui est utilisée est entourée, et le sélecteur permet toujours n'importe quelle autre couleur. Les boutons reprennent exactement les couleurs des types du thème d'Obsidian.
+
+Rien d'autre ne change.
+
 ## 0.50.1
 
 Added: the colour of a callout type can be changed from the callout editor. Under the type, a colour picker shows the colour of the type, with the buttons Apply to this type and Reset. The colour is written in a CSS snippet of the plugin, `bigorneau-callouts.css`, in the folder of the snippets of the vault; no other snippet is changed. It applies to all the callouts of the type, in the export and, once the snippet is enabled in Settings, Appearance, in Obsidian itself. The list of types also offers the custom types that the snippets of the vault give a colour to (grist, for example), so they no longer have to be typed after Other type. Reset takes the colour back and removes the file when it holds nothing more.

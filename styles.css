@@ -3152,6 +3152,43 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   border-radius: 50%;
 }
 
+/* Colour picker, ready-made colours and buttons of the callout editor, in the second column of a row. */
+.mmw-colorbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mmw-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.mmw-swatch {
+  box-sizing: border-box;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  max-width: 20px;
+  min-height: 20px;
+  max-height: 20px;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 50%;
+  box-shadow: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.mmw-swatch.is-active {
+  outline: 2px solid var(--text-normal, #888888);
+  outline-offset: 1px;
+}
+
 .mmw-chart-plus {
   min-width: 32px;
   font-size: 1.2em;
