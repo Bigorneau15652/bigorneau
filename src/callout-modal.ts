@@ -17,6 +17,9 @@ export interface CalloutEditorDeps {
   defaultLook: CalloutLook;
   // Colour that the style sheets of the vault give to a callout type, by type in lower case (the preview shows it).
   colors?: Record<string, string>;
+  // Writes the colour of a type (`#rrggbb`), or takes it back with null, in the snippet of the plugin; tells whether that snippet is enabled in
+  // Obsidian, or null when the colour could not be written. Without it the window does not offer to change the colour of a type.
+  saveColor?: (type: string, color: string | null) => Promise<boolean | null>;
   onSubmit: (form: CalloutForm) => void;
 }
 
@@ -40,6 +43,13 @@ const TEXTS = {
   lookCustom: { fr: `Couleur libre`, en: `Free colour` },
   lookHelp: { fr: `Le choix est écrit dans une ligne de commentaire sous la première ligne, que Obsidian ne montre pas.`, en: `The choice is written in a line of comment under the first line, which Obsidian does not show.` },
   colour: { fr: `Couleur`, en: `Colour` },
+  typeColor: { fr: `Couleur du type`, en: `Colour of the type` },
+  typeColorApply: { fr: `Appliquer à ce type`, en: `Apply to this type` },
+  typeColorReset: { fr: `Rétablir`, en: `Reset` },
+  typeColorHelp: { fr: `La couleur s'applique à tous les callouts de ce type, dans l'export et dans Obsidian. Elle est écrite dans l'extrait CSS bigorneau-callouts du coffre.`, en: `The colour applies to all the callouts of this type, in the export and in Obsidian. It is written in the CSS snippet bigorneau-callouts of the vault.` },
+  typeColorSaved: { fr: `Couleur enregistrée. Pour la voir aussi dans Obsidian, activez l'extrait CSS bigorneau-callouts dans Paramètres, Apparence.`, en: `Colour saved. To see it in Obsidian too, enable the CSS snippet bigorneau-callouts in Settings, Appearance.` },
+  typeColorSavedOn: { fr: `Couleur enregistrée.`, en: `Colour saved.` },
+  typeColorFailed: { fr: `La couleur n'a pas pu être enregistrée : le nom du type ne doit contenir que des lettres, des chiffres, des tirets.`, en: `The colour could not be saved: the name of the type may only hold letters, digits and hyphens.` },
   preview: { fr: `Aperçu`, en: `Preview` },
   insert: { fr: `Insérer`, en: `Insert` },
   replace: { fr: `Enregistrer les modifications`, en: `Save the changes` },
@@ -72,9 +82,17 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
   const lang = deps.lang;
   const tr = (id: TextId): string => TEXTS[id][lang];
 
+  // Colours of the types that the vault gives (a copy: the window changes it when a colour is applied to a type).
+  const colors: Record<string, string> = { ...(deps.colors ?? {}) };
+  // Types of the vault that are not among the kinds of Obsidian, in alphabetical order.
+  const custom = (): string[] => Object.keys(colors).filter((type) => !KINDS.some((k) => k.type === type)).sort();
+
   class CalloutModal extends Modal {
     private form: CalloutForm = { ...deps.form };
     private preview!: HTMLElement;
+    private typeSelect!: HTMLSelectElement;
+    private typeColorInput!: HTMLInputElement;
+    private typeColorReset!: HTMLButtonElement;
     private otherRow!: HTMLElement;
     private colorRow!: HTMLElement;
 
@@ -88,13 +106,13 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       this.preview = right.createDiv({ cls: `mmw-callout-preview` });
 
       // Type: one of the kinds of Obsidian, or a name typed by the user (a type made with the Callout Manager plugin, for example).
-      const known = KINDS.some((k) => k.type === this.form.type);
+      // The types that the vault gives a colour to (Callout Manager, hand-written snippets) are listed after the kinds of Obsidian.
+      const known = KINDS.some((k) => k.type === this.form.type) || custom().includes(this.form.type);
       const typeRow = left.createDiv({ cls: `mmw-chart-row` });
       typeRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`type`) });
       const typeSelect = typeRow.createEl(`select`, { cls: `dropdown mmw-chart-input` });
-      for (const k of KINDS) typeSelect.createEl(`option`, { attr: { value: k.type }, text: k[lang] });
-      typeSelect.createEl(`option`, { attr: { value: OTHER }, text: tr(`other`) });
-      typeSelect.value = known ? this.form.type : OTHER;
+      this.typeSelect = typeSelect;
+      this.fillTypes(this.form.type);
       this.otherRow = left.createDiv({ cls: `mmw-chart-row` });
       this.otherRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`otherName`) });
       const otherInput = this.otherRow.createEl(`input`, { cls: `mmw-chart-input`, attr: { type: `text`, maxlength: `40` } });
@@ -102,10 +120,28 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       const syncType = (): void => {
         this.otherRow.toggleClass(`mmw-hidden`, typeSelect.value !== OTHER);
         this.form.type = typeSelect.value === OTHER ? cleanType(otherInput.value) : typeSelect.value;
+        this.syncTypeColor();
         this.refresh();
       };
       typeSelect.addEventListener(`change`, syncType);
       otherInput.addEventListener(`input`, syncType);
+
+      // Colour of the type: a colour chosen here is written in the snippet of the plugin and applies to every callout of this type.
+      if (deps.saveColor) {
+        const colorRow = left.createDiv({ cls: `mmw-chart-row` });
+        colorRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`typeColor`) });
+        this.typeColorInput = colorRow.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`typeColor`) } });
+        this.typeColorInput.addEventListener(`input`, () => {
+          colors[this.typeKey()] = this.typeColorInput.value;
+          this.refresh();
+        });
+        const apply = colorRow.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorApply`), attr: { type: `button` } });
+        apply.addEventListener(`click`, () => void this.applyTypeColor(this.typeColorInput.value));
+        this.typeColorReset = colorRow.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorReset`), attr: { type: `button` } });
+        this.typeColorReset.addEventListener(`click`, () => void this.applyTypeColor(null));
+        left.createDiv({ cls: `mmw-chart-help`, text: tr(`typeColorHelp`) });
+        this.syncTypeColor();
+      }
 
       this.textField(left, `title`, this.form.title, (v) => (this.form.title = v));
 
@@ -160,6 +196,51 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       this.refresh();
     }
 
+    // The list of the types: the kinds of Obsidian, the types of the vault, then "Other type", with `current` selected.
+    private fillTypes(current: string): void {
+      const select = this.typeSelect;
+      select.empty();
+      for (const k of KINDS) select.createEl(`option`, { attr: { value: k.type }, text: k[lang] });
+      for (const type of custom()) select.createEl(`option`, { attr: { value: type }, text: defaultCalloutTitle(type) });
+      select.createEl(`option`, { attr: { value: OTHER }, text: tr(`other`) });
+      select.value = KINDS.some((k) => k.type === current) || custom().includes(current) ? current : OTHER;
+    }
+
+    // The type as it is written in the note (lower case).
+    private typeKey(): string {
+      return cleanType(this.form.type).toLowerCase();
+    }
+
+    // The colour picker shows the colour that the type has now (the one of the vault, or the one of its kind).
+    private syncTypeColor(): void {
+      if (!this.typeColorInput) return;
+      const key = this.typeKey();
+      const shown = colors[key] ?? calloutPaint(calloutKindOf(key), `color`).bar;
+      this.typeColorInput.value = /^#[0-9a-fA-F]{6}$/.test(shown) ? shown : `#448aff`;
+      this.typeColorInput.disabled = key === ``;
+      this.typeColorReset.disabled = key === `` || deps.colors?.[key] === undefined;
+    }
+
+    // Writes the colour of the type, or takes it back with null, and tells the person whether Obsidian shows it.
+    private async applyTypeColor(color: string | null): Promise<void> {
+      const key = this.typeKey();
+      const enabled = key === `` || !deps.saveColor ? null : await deps.saveColor(key, color);
+      if (enabled === null) {
+        new deps.obsidian.Notice(tr(`typeColorFailed`));
+        return;
+      }
+      if (color === null) delete colors[key];
+      else colors[key] = color;
+      if (deps.colors) {
+        if (color === null) delete deps.colors[key];
+        else deps.colors[key] = color;
+      }
+      new deps.obsidian.Notice(enabled ? tr(`typeColorSavedOn`) : tr(`typeColorSaved`));
+      this.fillTypes(this.form.type);
+      this.syncTypeColor();
+      this.refresh();
+    }
+
     private select(parent: HTMLElement, id: TextId, choices: [string, string][], value: string, set: (v: string) => void): void {
       const row = parent.createDiv({ cls: `mmw-chart-row` });
       row.createEl(`span`, { cls: `mmw-chart-label`, text: tr(id) });
@@ -186,7 +267,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
     // The preview: the box as the export prints it (bar, ground or frame, pictogram, title, text).
     private refresh(): void {
       const kind: CalloutKind = calloutKindOf(this.form.type);
-      const paint = calloutPaint(kind, deps.defaultLook, overrideOfForm(this.form), deps.colors?.[this.form.type.trim().toLowerCase()]);
+      const paint = calloutPaint(kind, deps.defaultLook, overrideOfForm(this.form), colors[this.form.type.trim().toLowerCase()]);
       const box = this.preview;
       box.empty();
       const card = box.createDiv({ cls: `mmw-callout-card` });

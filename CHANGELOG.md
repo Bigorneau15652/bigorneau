@@ -3,6 +3,16 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.50.1
+
+Added: the colour of a callout type can be changed from the callout editor. Under the type, a colour picker shows the colour of the type, with the buttons Apply to this type and Reset. The colour is written in a CSS snippet of the plugin, `bigorneau-callouts.css`, in the folder of the snippets of the vault; no other snippet is changed. It applies to all the callouts of the type, in the export and, once the snippet is enabled in Settings, Appearance, in Obsidian itself. The list of types also offers the custom types that the snippets of the vault give a colour to (grist, for example), so they no longer have to be typed after Other type. Reset takes the colour back and removes the file when it holds nothing more.
+
+Callouts that no snippet colours are unchanged.
+
+Ajouté : la couleur d'un type de callout se change depuis l'éditeur de callouts. Sous le type, un sélecteur de couleur montre la couleur du type, avec les boutons Appliquer à ce type et Rétablir. La couleur est écrite dans un extrait CSS du plugin, `bigorneau-callouts.css`, dans le dossier des extraits du coffre ; aucun autre extrait n'est modifié. Elle s'applique à tous les callouts du type, dans l'export et, une fois l'extrait activé dans Paramètres, Apparence, dans Obsidian lui-même. La liste des types propose aussi les types personnalisés auxquels les extraits du coffre donnent une couleur (grist, par exemple), qu'il n'est donc plus nécessaire de taper après Autre type. Rétablir reprend la couleur et supprime le fichier quand il ne contient plus rien.
+
+Les callouts qu'aucun extrait ne colore ne changent pas.
+
 ## 0.50.0
 
 Added: custom callouts take their colour in the export. The plugin reads the CSS snippets of the vault that are enabled in the settings of Obsidian (Appearance), the ones that Callout Manager writes or that are written by hand, and keeps the `--callout-color` of each rule `.callout[data-callout="type"]` (red, green and blue, `#rrggbb` or `rgb(...)`); the last rule written for a type wins, and a type of Obsidian that a snippet recolours is printed in that colour too. The bar, the ground and the title of the callout use it in the PDF, the preview, the printing and the HTML page, and the preview of the window of the callout editor shows it for a type typed by hand. A callout that asks for its own colour (`> %% callout: #336699 %%`) still wins, and the black and white looks ignore the colours. The pictogram of a custom type stays the one of the note, since the Lucide icons chosen in Callout Manager are not part of the plugin. The colours given by a theme (`var(--color-red-rgb)`) are not read. Only files of the vault are read, and nothing is written.

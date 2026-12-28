@@ -4,7 +4,7 @@
 // prints it in every case. A selected text becomes the content of a new callout.
 import { Editor, EditorPosition, Notice } from "obsidian";
 import type * as ObsidianApi from "obsidian";
-import { loadCalloutColors } from "./callout-colors";
+import { loadCalloutColors, saveTypeColor } from "./callout-colors";
 import { CalloutForm, emptyForm, findCalloutRange, formFromLines, linesFromForm } from "./callout-edit";
 import { openCalloutEditor } from "./callout-modal";
 import type { CalloutLook } from "./export/callout";
@@ -43,6 +43,7 @@ export function runCalloutEditor(deps: CalloutCommandDeps): void {
     editing: existing !== null,
     defaultLook: deps.look,
     colors,
+    saveColor: (type, color) => saveTypeColor(deps.app, type, color),
     onSubmit: (result) => {
       const block = linesFromForm(result).join(`\n`);
       if (original && range) {
