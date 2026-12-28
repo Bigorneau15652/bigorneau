@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.46.1
+
+Fixed: a table with a dark header or striped rows had no margin between the edge of its fill and its text, so the letters touched the edge and the end of the last column could be cut. The fill now reaches 4 points beyond the text on both sides, in the PDF, the preview, the printing and the HTML page. A table without fill is unchanged.
+
+Corrigé : un tableau à en-tête foncé ou à lignes alternées n'avait aucune marge entre le bord de son fond et son texte : les lettres touchaient le bord et la fin de la dernière colonne pouvait être coupée. Le fond dépasse maintenant le texte de 4 points de chaque côté, dans le PDF, l'aperçu, l'impression et la page HTML. Un tableau sans fond ne change pas.
+
 ## 0.46.0
 
 Added: the table window can be opened again on a table that is already in the note, and it now holds the data. The button "Insert or edit a table" opens the window as before when the cursor is outside a table; with the cursor anywhere in a table, it opens the window on that table, with its number of rows and columns, its three choices (dark header, alternating rows, name) and its cells, and writes them back with the button "Save the changes". Under the grid of squares, a table of cells has letters above the columns and numbers in front of the rows of data (the row of titles has none), and the data are typed in it; the Enter key goes to the cell below, the grid of squares now chooses the size by a click and two number fields give it too (up to 60 rows and 20 columns). The button "Insert the table" writes the new table with its data. Filled cells that a smaller size would delete are flagged, and they come back if the size is set again before saving. The name of the table can be typed in the window. Bars and line breaks typed in a cell are protected. This is the first of three versions: the next ones add formulas in the cells, then a row and a column of totals.
