@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { calloutPaint } from "../src/export/callout";
+import { parseCalloutColors, parseCssColor } from "../src/export/callout-css";
+import { composeNote } from "../src/export/compose";
+import { buildExportDoc } from "../src/export/doc-tree";
+import { renderHtml } from "../src/export/html/html-doc";
+import { DEFAULT_PAGE_STYLE } from "../src/export/typeset";
+
+test(`une couleur de feuille de style se lit en rouge vert bleu, en hexadecimal ou en rgb()`, () => {
+  assert.equal(parseCssColor(`255, 136, 0`), `#ff8800`);
+  assert.equal(parseCssColor(`255 136 0`), `#ff8800`);
+  assert.equal(parseCssColor(`rgb(255, 136, 0)`), `#ff8800`);
+  assert.equal(parseCssColor(`rgba(255, 136, 0, 0.5)`), `#ff8800`);
+  assert.equal(parseCssColor(`#F80`), `#ff8800`);
+  assert.equal(parseCssColor(`#FF8800 !important`), `#ff8800`);
+  assert.equal(parseCssColor(`var(--color-red-rgb)`), null);
+  assert.equal(parseCssColor(`300, 0, 0`), null);
+  assert.equal(parseCssColor(`red`), null);
+  assert.equal(parseCssColor(``), null);
+});
+
+const SNIPPET = `/* Callout Manager */
+body {
+  --x: 1;
+}
+.callout[data-callout="grist"] {
+  --callout-color: 0, 128, 96;
+  --callout-icon: lucide-database;
+}
+.callout[data-callout=Remarque],
+.callout[data-callout='attention'] {
+  --callout-color: #cc3300;
+}
+.callout[data-callout="theme"] {
+  --callout-color: var(--color-red-rgb);
+}
+.callout[data-callout="warning"] .callout-title {
+  --callout-color: 1, 2, 3;
+}
+.theme-dark .callout[data-callout="grist"] {
+  --callout-color: 9, 9, 9;
+}
+.callout[data-callout="grist"] {
+  --callout-color: 10, 140, 100;
+}
+.callout[data-callout="nocolor"] {
+  --callout-icon: lucide-star;
+}
+`;
+
+test(`les couleurs des callouts se lisent dans les regles d'un extrait CSS, la derniere regle l'emportant`, () => {
+  assert.deepEqual(parseCalloutColors(SNIPPET), { grist: `#0a8c64`, remarque: `#cc3300`, attention: `#cc3300` });
+  assert.deepEqual(parseCalloutColors(``), {});
+  assert.deepEqual(parseCalloutColors(`.callout[data-callout="a"] { --callout-color: 1, 2, 3 }`), { a: `#010203` });
+  assert.deepEqual(parseCalloutColors(`/* .callout[data-callout="a"] { --callout-color: 1, 2, 3; } */`), {});
+  assert.deepEqual(parseCalloutColors(`body .callout[data-callout="b"] { --callout-color: 4,5,6; }`), { b: `#040506` });
+});
+
+test(`la couleur du callout lui-meme l'emporte sur celle de l'extrait CSS, qui l'emporte sur celle du type`, () => {
+  const base = calloutPaint(`note`, `color`);
+  const custom = calloutPaint(`note`, `color`, undefined, `#0a8c64`);
+  assert.equal(base.bar, `#448aff`);
+  assert.equal(custom.bar, `#0a8c64`);
+  assert.equal(custom.rgb, `10, 140, 100`);
+  assert.notEqual(custom.fill, base.fill);
+  assert.equal(calloutPaint(`note`, `color`, { color: `#336699` }, `#0a8c64`).bar, `#336699`);
+  // The black and white looks ignore the colour of the snippet.
+  assert.equal(calloutPaint(`note`, `gray`, undefined, `#0a8c64`).bar, `#000000`);
+  assert.equal(calloutPaint(`note`, `color`, { mode: `bw` }, `#0a8c64`).look, `gray`);
+  // A value that is not a colour is ignored.
+  assert.equal(calloutPaint(`note`, `color`, undefined, `javascript:1`).bar, `#448aff`);
+});
+
+const NOTE = `# T\n\n> [!grist] Table Grist\n> Texte.\n\n> [!tip] Astuce\n> Texte.\n`;
+
+test(`l'apercu et le PDF dessinent un callout personnalise dans sa couleur`, () => {
+  const style = { ...DEFAULT_PAGE_STYLE, calloutColors: { grist: `#0a8c64` } };
+  const rows = composeNote(NOTE, `N.md`, undefined, style).typeset.rows.filter((r) => r.callouts !== undefined);
+  const bars = rows.map((r) => r.callouts![0].bar);
+  assert.ok(bars.includes(`#0a8c64`));
+  assert.ok(bars.includes(`#00bfbc`));
+  const plain = composeNote(NOTE, `N.md`).typeset.rows.filter((r) => r.callouts !== undefined).map((r) => r.callouts![0].bar);
+  assert.ok(!plain.includes(`#0a8c64`));
+});
+
+test(`la page HTML dessine un callout personnalise dans sa couleur`, () => {
+  const html = renderHtml(buildExportDoc(NOTE, `N.md`), { images: new Map(), formulas: new Map(), calloutColors: { grist: `#0a8c64` } }).html;
+  assert.ok(html.includes(`10, 140, 100`));
+  const plain = renderHtml(buildExportDoc(NOTE, `N.md`), { images: new Map(), formulas: new Map() }).html;
+  assert.ok(!plain.includes(`10, 140, 100`));
+});

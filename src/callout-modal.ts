@@ -15,6 +15,8 @@ export interface CalloutEditorDeps {
   editing: boolean;
   // Look of the callouts chosen in the settings of the export, which the preview follows for a callout that chooses nothing.
   defaultLook: CalloutLook;
+  // Colour that the style sheets of the vault give to a callout type, by type in lower case (the preview shows it).
+  colors?: Record<string, string>;
   onSubmit: (form: CalloutForm) => void;
 }
 
@@ -184,7 +186,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
     // The preview: the box as the export prints it (bar, ground or frame, pictogram, title, text).
     private refresh(): void {
       const kind: CalloutKind = calloutKindOf(this.form.type);
-      const paint = calloutPaint(kind, deps.defaultLook, overrideOfForm(this.form));
+      const paint = calloutPaint(kind, deps.defaultLook, overrideOfForm(this.form), deps.colors?.[this.form.type.trim().toLowerCase()]);
       const box = this.preview;
       box.empty();
       const card = box.createDiv({ cls: `mmw-callout-card` });

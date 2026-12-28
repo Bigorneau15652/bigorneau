@@ -4,6 +4,7 @@
 // prints it in every case. A selected text becomes the content of a new callout.
 import { Editor, EditorPosition, Notice } from "obsidian";
 import type * as ObsidianApi from "obsidian";
+import { loadCalloutColors } from "./callout-colors";
 import { CalloutForm, emptyForm, findCalloutRange, formFromLines, linesFromForm } from "./callout-edit";
 import { openCalloutEditor } from "./callout-modal";
 import type { CalloutLook } from "./export/callout";
@@ -33,13 +34,15 @@ export function runCalloutEditor(deps: CalloutCommandDeps): void {
   const to: EditorPosition = editor.getCursor(`to`);
   const selected = existing ? `` : editor.getSelection();
   const form: CalloutForm = existing ?? { ...emptyForm(), text: selected };
-  openCalloutEditor({
+  // The colours of the custom callouts are read first, so that the preview of the window shows them.
+  void loadCalloutColors(deps.app).then((colors) => openCalloutEditor({
     app: deps.app,
     obsidian: deps.obsidian,
     lang: deps.lang,
     form,
     editing: existing !== null,
     defaultLook: deps.look,
+    colors,
     onSubmit: (result) => {
       const block = linesFromForm(result).join(`\n`);
       if (original && range) {
@@ -62,5 +65,5 @@ export function runCalloutEditor(deps: CalloutCommandDeps): void {
       if (line.trim() === ``) editor.replaceRange(`${block}\n`, { line: cursor.line, ch: 0 }, { line: cursor.line, ch: line.length });
       else editor.replaceRange(`\n\n${block}\n`, { line: cursor.line, ch: line.length });
     },
-  });
+  }));
 }

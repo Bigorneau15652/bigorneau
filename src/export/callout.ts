@@ -209,13 +209,16 @@ function hexToRgb(color: string): [number, number, number] {
   return [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
 }
 
-// The look and the colours of a callout, from the look chosen for the export and what the callout asks for itself.
-export function calloutPaint(kind: CalloutKind, look: CalloutLook, override?: CalloutOverride): CalloutPaint {
+// The look and the colours of a callout, from the look chosen for the export and what the callout asks for itself. `custom` is the colour
+// that the style sheets of the vault give to the type (`#rrggbb`): it replaces the colour of the kind, and the colour of the callout itself
+// (`override`) still wins over it. The black and white looks ignore both.
+export function calloutPaint(kind: CalloutKind, look: CalloutLook, override?: CalloutOverride, custom?: string): CalloutPaint {
   let used = look;
   if (override?.mode === `color` || override?.color) used = `color`;
   else if (override?.mode === `bw` && look === `color`) used = `gray`;
   if (used === `color`) {
-    const rgb = override?.color ? hexToRgb(override.color) : RGB[kind];
+    const own = override?.color ?? (custom && /^#[0-9a-f]{6}$/.test(custom) ? custom : undefined);
+    const rgb = own ? hexToRgb(own) : RGB[kind];
     return {
       look: used,
       bar: toHex(rgb),

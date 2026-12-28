@@ -3,6 +3,7 @@
 import { Notice, Platform, TFile } from "obsidian";
 import { composeNote, composeToPdf } from "./export/compose";
 import { ExportReportModal, ExportTarget, targetPath } from "./export-dialog";
+import { loadCalloutColors } from "./callout-colors";
 import { loadAssets, pageStyleOf } from "./export-context";
 import { missingCharsLine, warningLines } from "./export-report";
 import { MATH_SERVICE, MathRenderer } from "./script-formulas";
@@ -24,7 +25,8 @@ async function makePdf(plugin: MindmapWritingPlugin, file: TFile): Promise<{ pdf
   await new Promise((r) => window.setTimeout(r, 30));
   await plugin.fonts.refresh();
   const { images, formulas, urls } = await loadAssets(plugin.app, text, file.name, file.path, plugin.scripts.service<MathRenderer>(MATH_SERVICE));
-  const composed = composeNote(text, file.name, undefined, pageStyleOf(plugin.settings), { images, formulas, created: file.stat.ctime, modified: file.stat.mtime, defaultAuthor: plugin.settings.exportAuthor });
+  const calloutColors = await loadCalloutColors(plugin.app);
+  const composed = composeNote(text, file.name, undefined, { ...pageStyleOf(plugin.settings), calloutColors }, { images, formulas, created: file.stat.ctime, modified: file.stat.mtime, defaultAuthor: plugin.settings.exportAuthor });
   for (const u of urls) URL.revokeObjectURL(u);
   const pdf = await composeToPdf(composed, {
     defaultAuthor: plugin.settings.exportAuthor,

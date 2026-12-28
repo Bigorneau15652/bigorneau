@@ -30,6 +30,8 @@ export interface HtmlOptions {
   paragraphs?: ParagraphSettings;
   // Look of the callouts (colour or black and white), see callout.ts.
   callouts?: CalloutLook;
+  // Colour (`#rrggbb`) that the style sheets of the vault give to a callout type, by type in lower case.
+  calloutColors?: Record<string, string>;
   // @font-face rules of the fonts that the page uses, already written.
   fontCss?: string;
   // Panorama viewer (script and style sheet), written into the page only when the note holds a panorama. With `jsUrl` and `cssUrl` the
@@ -317,7 +319,7 @@ class Renderer {
       }
       case `callout`: {
         // A box with a bar in the colour of its kind: the title, then the content. The page is read, so a folded callout is shown open.
-        const colors = calloutPaint(b.kind, this.opts.callouts ?? `color`, b.override);
+        const colors = calloutPaint(b.kind, this.opts.callouts ?? `color`, b.override, this.opts.calloutColors?.[b.name]);
         for (const kind of b.degraded ?? []) this.warnings.push(`callout:${kind}`);
         const body = b.blocks.map((child) => this.block(child, undefined)).join(``);
         return `<div class="callout callout-${b.kind} callout-look-${colors.look}"${colors.look === `color` ? ` style="--c:${colors.rgb};--ci:${colors.ink}"` : ``}><div class="callout-titre"><svg class="callout-icone" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${CALLOUT_ICONS[b.kind]}"/></svg><span>${this.inline(b.title, false)}</span></div>${body === `` ? `` : `<div class="callout-corps">${body}</div>`}</div>`;

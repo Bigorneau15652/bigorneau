@@ -7,6 +7,7 @@ import { renderHtml } from "./export/html/html-doc";
 import type { MathAsset } from "./export/math";
 import { pannellumAssets } from "./export/html/pannellum-assets";
 import { ExportReportModal, ExportTarget, targetFolderPath, targetPath } from "./export-dialog";
+import { loadCalloutColors } from "./callout-colors";
 import { HtmlMediaSink, loadFormulas, loadHtmlImages } from "./export-context";
 import { warningLines } from "./export-report";
 import { t } from "./i18n";
@@ -62,8 +63,10 @@ export async function exportNoteToHtml(plugin: MindmapWritingPlugin, file: TFile
     const panorama = [...images.values()].some((i) => i.panorama) ? pannellumAssets() : undefined;
     const builtinFonts = folderMode ? builtinFontFiles() : null;
     const userFonts = folderMode ? userFontFiles(typography, plugin.fonts.library.families) : null;
+    const calloutColors = await loadCalloutColors(plugin.app);
     const result = renderHtml(buildExportDoc(text, file.name), {
       images,
+      calloutColors,
       formulas,
       typography,
       ...(config ? { paragraphs: config.paragraphs } : {}),
