@@ -76,6 +76,8 @@ export interface PageStyle {
   bullets: BulletId[];
   // Look of the callouts: in colour, or in black and white (grey ground with a bar, black frame, black bar). A callout can ask for another one.
   callouts?: CalloutLook;
+  // Colour (`#rrggbb`) that the style sheets of the vault give to a callout type, by type in lower case, see callout-css.ts.
+  calloutColors?: Record<string, string>;
   // Paragraphes de toutes les notes ; la note peut avoir les siens (voir effectiveParagraphs).
   paragraphs?: ParagraphSettings;
   // Table des matieres generale au debut du document, et niveaux de titres qu'elle liste (1 a 6). Une propriete de la note
@@ -680,7 +682,7 @@ class Typesetter {
   // inside it). The content is composed on a narrower column, then every row is moved to the right and marked with the box: the pages
   // draw the ground and the bar behind each row, so that a box that is cut by a page break goes on on the next page.
   private callout(b: Extract<DocBlock, { type: `callout` }>): void {
-    const colors = calloutPaint(b.kind, this.style.callouts ?? `color`, b.override);
+    const colors = calloutPaint(b.kind, this.style.callouts ?? `color`, b.override, this.style.calloutColors?.[b.name]);
     const lead = this.setup.leading;
     const offset = CALLOUT_BAR + CALLOUT_PAD_X;
     const outer = this.textWidth;

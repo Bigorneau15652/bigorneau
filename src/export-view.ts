@@ -9,6 +9,7 @@ import type { DecorItem, DecorLeaf } from "./export/page-decor";
 import { columnsOf, FOOTNOTE_RULE_HEIGHT } from "./export/paginate";
 import type { LineRun } from "./export/paragraph";
 import { A4_SETUP, PageSetup, Row } from "./export/typeset";
+import { loadCalloutColors } from "./callout-colors";
 import { loadAssets, pageStyleOf } from "./export-context";
 import { cssFamilyOf } from "./font-store";
 import { missingCharsLine, warningLines } from "./export-report";
@@ -472,7 +473,8 @@ export class ExportPreviewView extends ItemView {
     this.urls = loaded.urls;
     this.images = loaded.images;
     this.step = `mise en pages`;
-    const composed = composeNote(text, file.name, undefined, pageStyleOf(this.plugin.settings), { images: loaded.images, formulas: loaded.formulas, created: file.stat.ctime, modified: file.stat.mtime, defaultAuthor: this.plugin.settings.exportAuthor });
+    const calloutColors = await loadCalloutColors(this.plugin.app);
+    const composed = composeNote(text, file.name, undefined, { ...pageStyleOf(this.plugin.settings), calloutColors }, { images: loaded.images, formulas: loaded.formulas, created: file.stat.ctime, modified: file.stat.mtime, defaultAuthor: this.plugin.settings.exportAuthor });
     this.step = `affichage`;
     const typeset = composed.typeset;
     const pages = composed.pages;
