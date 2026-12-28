@@ -491,13 +491,14 @@ export function openChartEditor(deps: ChartEditorDeps): void {
       const seriesShown = pie ? 1 : this.st.names.length;
       const colorCount = pie ? this.st.categories.length : this.st.names.length;
       const combine = canCombine(toSpec(this.st));
-      const table = box.createEl(`table`, { cls: `mmw-chart-grid` });
+      // Only the table scrolls sideways: the help text and the buttons under it keep their place.
+      const table = box.createDiv({ cls: `mmw-chart-scroll` }).createEl(`table`, { cls: `mmw-chart-grid` });
       const head = table.createEl(`thead`).createEl(`tr`);
       head.createEl(`th`, { text: tr(pie ? `sliceHead` : scatter ? `xHead` : `category`) });
       if (pie) head.createEl(`th`, { text: tr(`valueHead`) });
       else {
         for (let s = 0; s < seriesShown; s++) {
-          const th = head.createEl(`th`);
+          const th = head.createEl(`th`, { cls: `mmw-chart-seriescol` });
           const line = th.createDiv({ cls: `mmw-chart-cell` });
           this.colorInput(line, s, colorCount);
           const name = line.createEl(`input`, { cls: `mmw-chart-input`, attr: { type: `text`, placeholder: tr(`seriesName`), maxlength: `120` } });

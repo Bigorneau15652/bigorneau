@@ -3225,3 +3225,32 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   min-width: 0;
   font-size: var(--font-ui-smaller);
 }
+
+/* Table of numbers of the chart editor: it scrolls sideways inside its own frame instead of running under the preview, every series
+   column keeps a width in which its name, shape and axis can be read, and the column of categories stays in view while scrolling. */
+.mmw-chart-left,
+.mmw-chart-right {
+  min-width: 0;
+}
+
+.mmw-chart-scroll {
+  overflow-x: auto;
+  padding: 3px 0;
+}
+
+.mmw-chart-seriescol > .mmw-chart-cell:first-child {
+  min-width: 220px;
+}
+
+.mmw-chart-grid th:first-child,
+.mmw-chart-grid td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--modal-background, var(--background-primary));
+  box-shadow: 1px 0 0 var(--background-modifier-border);
+}
+
+.mmw-chart-grid td:first-child > .mmw-chart-cell {
+  min-width: 120px;
+}
