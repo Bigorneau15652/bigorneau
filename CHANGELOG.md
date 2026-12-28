@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.45.1
+
+Fixed: the table of numbers of the chart editor. With several series it ran under the preview of the chart, and the name of a series drawn as bars was squeezed to a few pixels. The table now scrolls sideways inside its own frame, every series column keeps a width in which its name, its shape and its axis can be read whatever the shape, and the column of categories stays in view while scrolling. The help text and the buttons under the table keep their place.
+
+Corrigé : le tableau des nombres de l'éditeur de graphiques. Avec plusieurs séries, il passait sous l'aperçu du graphique, et le nom d'une série dessinée en barres était réduit à quelques pixels. Le tableau défile maintenant de gauche à droite dans son propre cadre, chaque colonne de série garde une largeur où l'on lit son nom, sa forme et son axe quelle que soit la forme, et la colonne des catégories reste visible pendant le défilement. Le texte d'aide et les boutons sous le tableau gardent leur place.
+
 ## 0.45.0
 
 Added: combined charts, with a second value axis. In a chart of bars, lines or areas, each series can be drawn as bars, as a line or as an area, and a line or an area can follow a second axis on the right with its own title, unit, minimum, maximum and step. The usual case is a consumption in bars and a temperature in a line. In the chart editor, a shape and an axis can be chosen under the name of each series, and the fields of the right axis appear as soon as a series follows it. In the block it is written `series-2: line, right`, with `y2-title`, `y2-unit`, `y2-min`, `y2-max` and `y2-step`. Bars always follow the left axis, and horizontal bars cannot be mixed. Threshold and mean lines follow the left axis, percentages are computed on the left axis, and a number of a line that falls on a bar has a white halo. Piled bars and piled areas pile with their own kind. The charts that do not use these choices are drawn exactly as before.
