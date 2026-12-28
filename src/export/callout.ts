@@ -96,6 +96,10 @@ const TINT = 0.14;
 const hex = (n: number): string => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, `0`);
 const toHex = (c: [number, number, number]): string => `#${hex(c[0])}${hex(c[1])}${hex(c[2])}`;
 
+// The colours that the callout editor offers as ready-made choices next to the colour picker: the classic colours of the callouts of Obsidian
+// (blue, cyan, teal, green, orange, red, purple, grey), taken from the colours of the kinds so that they are exactly the ones of the theme.
+export const CALLOUT_SWATCHES: string[] = [`note`, `abstract`, `tip`, `success`, `question`, `failure`, `example`, `quote`].map((k) => toHex(RGB[k as CalloutKind]));
+
 export interface CalloutColors {
   // Colour of the vertical bar (`#rrggbb`).
   bar: string;

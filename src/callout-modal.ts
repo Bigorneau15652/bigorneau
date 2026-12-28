@@ -3,7 +3,7 @@
 import type { App } from "obsidian";
 import { CalloutForm, CalloutLookChoice, cleanType, overrideOfForm } from "./callout-edit";
 import { CALLOUT_ICONS, ICON_STROKE } from "./export/callout-icons";
-import { CalloutKind, calloutKindOf, CalloutLook, calloutPaint, defaultCalloutTitle } from "./export/callout";
+import { CALLOUT_SWATCHES, CalloutKind, calloutKindOf, CalloutLook, calloutPaint, defaultCalloutTitle } from "./export/callout";
 import type { HelpLang } from "./help";
 
 export interface CalloutEditorDeps {
@@ -93,6 +93,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
     private typeSelect!: HTMLSelectElement;
     private typeColorInput!: HTMLInputElement;
     private typeColorReset!: HTMLButtonElement;
+    private markTypeSwatches: () => void = () => undefined;
     private otherRow!: HTMLElement;
     private colorRow!: HTMLElement;
 
@@ -130,14 +131,19 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       if (deps.saveColor) {
         const colorRow = left.createDiv({ cls: `mmw-chart-row` });
         colorRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`typeColor`) });
-        this.typeColorInput = colorRow.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`typeColor`) } });
+        const colorBar = colorRow.createDiv({ cls: `mmw-colorbar` });
+        this.typeColorInput = colorBar.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`typeColor`) } });
         this.typeColorInput.addEventListener(`input`, () => {
           colors[this.typeKey()] = this.typeColorInput.value;
           this.refresh();
         });
-        const apply = colorRow.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorApply`), attr: { type: `button` } });
+        this.markTypeSwatches = this.addSwatches(colorBar, this.typeColorInput);
+        const buttonRow = left.createDiv({ cls: `mmw-chart-row` });
+        buttonRow.createEl(`span`, { cls: `mmw-chart-label` });
+        const buttons = buttonRow.createDiv({ cls: `mmw-colorbar` });
+        const apply = buttons.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorApply`), attr: { type: `button` } });
         apply.addEventListener(`click`, () => void this.applyTypeColor(this.typeColorInput.value));
-        this.typeColorReset = colorRow.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorReset`), attr: { type: `button` } });
+        this.typeColorReset = buttons.createEl(`button`, { cls: `mmw-dlg-btn`, text: tr(`typeColorReset`), attr: { type: `button` } });
         this.typeColorReset.addEventListener(`click`, () => void this.applyTypeColor(null));
         left.createDiv({ cls: `mmw-chart-help`, text: tr(`typeColorHelp`) });
         this.syncTypeColor();
@@ -173,12 +179,14 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       });
       this.colorRow = left.createDiv({ cls: `mmw-chart-row` });
       this.colorRow.createEl(`span`, { cls: `mmw-chart-label`, text: tr(`colour`) });
-      const color = this.colorRow.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`colour`) } });
+      const freeBar = this.colorRow.createDiv({ cls: `mmw-colorbar` });
+      const color = freeBar.createEl(`input`, { cls: `mmw-chart-color`, attr: { type: `color`, title: tr(`colour`) } });
       color.value = /^#[0-9a-fA-F]{6}$/.test(this.form.color) ? this.form.color : `#448aff`;
       color.addEventListener(`input`, () => {
         this.form.color = color.value;
         this.refresh();
       });
+      this.addSwatches(freeBar, color);
       this.colorRow.toggleClass(`mmw-hidden`, this.form.look !== `custom`);
       left.createDiv({ cls: `mmw-chart-help`, text: tr(`lookHelp`) });
       this.otherRow.toggleClass(`mmw-hidden`, typeSelect.value !== OTHER);
@@ -194,6 +202,27 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
         deps.onSubmit(form);
       });
       this.refresh();
+    }
+
+    // Ready-made colours next to a colour picker: a click sets the colour of the picker, as if it had been chosen with it. The one that is
+    // the colour of the picker is marked. Returns the function that marks it again after the picker was set by the program.
+    private addSwatches(row: HTMLElement, input: HTMLInputElement): () => void {
+      const wrap = row.createDiv({ cls: `mmw-swatches` });
+      const buttons = CALLOUT_SWATCHES.map((hex) => {
+        const b = wrap.createEl(`button`, { cls: `mmw-swatch`, attr: { type: `button`, title: hex, "aria-label": hex } });
+        b.style.background = hex;
+        b.addEventListener(`click`, () => {
+          input.value = hex;
+          input.dispatchEvent(new Event(`input`));
+        });
+        return { b, hex };
+      });
+      const mark = (): void => {
+        for (const x of buttons) x.b.toggleClass(`is-active`, x.hex === input.value.toLowerCase());
+      };
+      input.addEventListener(`input`, mark);
+      mark();
+      return mark;
     }
 
     // The list of the types: the kinds of Obsidian, the types of the vault, then "Other type", with `current` selected.
@@ -217,6 +246,7 @@ export function openCalloutEditor(deps: CalloutEditorDeps): void {
       const key = this.typeKey();
       const shown = colors[key] ?? calloutPaint(calloutKindOf(key), `color`).bar;
       this.typeColorInput.value = /^#[0-9a-fA-F]{6}$/.test(shown) ? shown : `#448aff`;
+      this.markTypeSwatches();
       this.typeColorInput.disabled = key === ``;
       this.typeColorReset.disabled = key === `` || deps.colors?.[key] === undefined;
     }
