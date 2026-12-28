@@ -3254,3 +3254,101 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
 .mmw-chart-grid td:first-child > .mmw-chart-cell {
   min-width: 120px;
 }
+
+/* Table window: choices, size, then the cells with letters above the columns and numbers beside the rows of data. */
+.mmw-tmodalbox {
+  width: min(900px, 96vw);
+}
+
+.mmw-tmodal-title {
+  margin: 14px 0 4px;
+}
+
+.mmw-tmodal-hidden {
+  display: none;
+}
+
+.mmw-tsize {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.mmw-tfields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.mmw-tfield {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mmw-tfield label {
+  min-width: 150px;
+  font-size: var(--font-ui-small);
+}
+
+.mmw-tfield input {
+  width: 70px;
+}
+
+.mmw-tscroll {
+  overflow-x: auto;
+  padding: 3px 0;
+}
+
+.mmw-tdata {
+  border-collapse: collapse;
+}
+
+.mmw-tdata th,
+.mmw-tdata td {
+  padding: 2px 3px;
+}
+
+.mmw-tletter,
+.mmw-tnumber {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: 400;
+}
+
+.mmw-tletter {
+  text-align: center;
+}
+
+.mmw-tnumber {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 42px;
+  padding-right: 8px;
+  text-align: right;
+  background: var(--modal-background, var(--background-primary));
+}
+
+.mmw-tdata input {
+  width: 120px;
+}
+
+.mmw-tdata input.mmw-tdata-head {
+  font-weight: 600;
+}
+
+.mmw-tmodal-warn {
+  margin-top: 6px;
+  color: var(--text-error);
+  font-size: var(--font-ui-small);
+}
+
+.mmw-tbuttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}

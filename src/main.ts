@@ -27,7 +27,7 @@ import { createPageScript } from "./script-page";
 import { ScriptManager } from "./scripts";
 import { ScriptsModal } from "./scripts-modal";
 import * as obsidianApi from "obsidian";
-import { columnAt, findTable, insertBlock, newTableBlock, tableContext } from "./table-edit";
+import { columnAt, findTable, insertBlock, newTableBlock, rewriteTable, tableContext } from "./table-edit";
 import { looksLikeSpreadsheet, pasteIntoTable } from "./table-paste";
 import { cellAtLine, MenuSpec, tableMenu } from "./table-menu";
 import { TableModal } from "./table-modal";
@@ -365,7 +365,7 @@ export default class MindmapWritingPlugin extends Plugin {
     });
     this.addFunction({
       id: `insert-table`,
-      name: () => t(`Insérer un tableau`),
+      name: () => t(`Insérer ou modifier un tableau`),
       icons: [`table`, `table-2`],
       needsEditor: true,
       run: ({ editor }) => this.openTableDialog(editor as Editor),
@@ -790,15 +790,45 @@ export default class MindmapWritingPlugin extends Plugin {
 
   // ---------------------------------------------------------------- tableaux
 
-  // Fenetre de creation : le tableau est insere a la place du curseur, avec son style et, si demande, la ligne du nom a remplir.
+  // Table window. With the cursor in a table of the note it opens on that table (size, choices and cells) and writes it back when it is
+  // saved; anywhere else it creates a table at the place of the cursor, with its choices and, if asked, the line of its name.
   private openTableDialog(editor: Editor): void {
     const s = this.settings;
+    const text = editor.getValue();
+    const found = findTable(text, editor.posToOffset(editor.getCursor(`to`)));
+    if (found) {
+      const ctx = tableContext(text, found);
+      new TableModal(
+        this.app,
+        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells: found.rows, align: found.align },
+        (choice) => {
+          const now = editor.getValue();
+          // Choices the window does not offer (equal columns) are kept as they were.
+          const next = rewriteTable(now, found.from, {
+            data: { rows: choice.cells, align: choice.align },
+            style: { ...ctx.style, header: choice.header, stripes: choice.stripes },
+            caption: choice.caption ? choice.captionText.trim() : null,
+            word: captionWord(now),
+          });
+          if (next === null) {
+            new Notice(t(`Le tableau n'a pas été retrouvé : il n'a pas été modifié.`));
+            return;
+          }
+          this.editorAccess(editor).apply(next);
+          editor.focus();
+        },
+        () => undefined
+      ).open();
+      return;
+    }
     new TableModal(
       this.app,
-      { header: s.tableHeader, stripes: s.tableStripes, caption: s.tableCaption },
+      { edit: false, options: { header: s.tableHeader, stripes: s.tableStripes, caption: s.tableCaption }, captionText: `` },
       (choice) => {
-        const text = editor.getValue();
-        const block = newTableBlock({ rows: choice.rows, cols: choice.cols, style: { header: choice.header, stripes: choice.stripes, equal: true }, caption: choice.caption, word: captionWord(text) }, text.includes(`\r\n`) ? `\r\n` : `\n`);
+        const block = newTableBlock(
+          { rows: choice.rows, cols: choice.cols, style: { header: choice.header, stripes: choice.stripes, equal: true }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align },
+          text.includes(`\r\n`) ? `\r\n` : `\n`
+        );
         const at = editor.posToOffset(editor.getCursor(`to`));
         const r = insertBlock(text, at, block);
         editor.replaceRange(r.edit.insert, editor.offsetToPos(r.edit.from), editor.offsetToPos(r.edit.to));
