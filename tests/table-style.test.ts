@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { composeNote, composeToPdf } from "../src/export/compose";
 import { A4_SETUP, DEFAULT_PAGE_STYLE, typesetDoc } from "../src/export/typeset";
-import { equalWidths, HEADER_FILL } from "../src/export/table";
+import { equalWidths, HEADER_FILL, TABLE_EDGE_PAD } from "../src/export/table";
 import { formatTableMarker, markTableMarkers, parseTableMarker } from "../src/table-marker";
 
 const INLINE = { ...DEFAULT_PAGE_STYLE, floats: `inline` as const };
@@ -82,4 +82,22 @@ test(`les lignes de repere de style d'un tableau sont reperees pour etre masquee
   const text = `Avant\n%% mmw-table {"header":true} %%\n\nTableau : x\n\n| A |\n| --- |\n%% commentaire %%\n%% mmw-table %%`;
   assert.deepEqual(markerLineStarts(text), [text.indexOf(`%% mmw-table {`), text.lastIndexOf(`%% mmw-table %%`)]);
   assert.deepEqual(markerLineStarts(`Rien ici`), []);
+});
+
+test(`un tableau a fond garde une marge entre son bord et son texte`, () => {
+  const body = `| Solution | Création | Ressources |\n| --- | --- | --- |\n| 23 | 14 | 9 |\n| 17 | 11 | 22 |`;
+  const rowsOf = (note: string) => typesetDoc(buildExportDoc(note, `A.md`), A4_SETUP, undefined, INLINE).rows.filter((r) => r.kind === `table`);
+  for (const style of [`{"header":true}`, `{"stripes":true}`, `{"header":true,"stripes":true,"equal":true}`]) {
+    for (const row of rowsOf(`# A\n\n%% mmw-table ${style} %%\n\n${body}`)) {
+      const cells = row.cells ?? [];
+      // The text starts after the margin on the left, and ends before it on the right: the fill reaches beyond the letters.
+      assert.ok(cells[0].x >= TABLE_EDGE_PAD - 1e-6, style);
+      const last = cells[cells.length - 1];
+      assert.ok(last.x + last.width <= row.width - TABLE_EDGE_PAD + 1e-6, style);
+    }
+  }
+  // Without fill nothing changes: the text stays level with the text of the page.
+  const plain = rowsOf(`# A\n\n${body}`);
+  assert.equal((plain[0].cells ?? [])[0].x, 0);
+  assert.ok(plain.every((r) => r.shade === undefined));
 });

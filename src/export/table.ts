@@ -15,6 +15,9 @@ export const TABLE_GAP = 12;
 export const TABLE_PAD_TOP = 2;
 export const TABLE_PAD_BOTTOM = 2;
 const MIN_COLUMN = 18;
+// Space between the edge of a filled table (dark header or striped rows) and its text, in points: a fill that stops exactly where the text
+// starts and ends touches the letters, and the last column has no reserve when its text is a little wider than measured.
+export const TABLE_EDGE_PAD = 4;
 
 export interface TableOptions {
   textWidth: number;
@@ -80,12 +83,13 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
     natural.push(Math.max(nat, mn));
     min.push(mn);
   }
-  const available = opts.textWidth - TABLE_GAP * (cols - 1);
+  const pad = style.header || style.stripes ? TABLE_EDGE_PAD : 0;
+  const available = opts.textWidth - TABLE_GAP * (cols - 1) - 2 * pad;
   const widths = style.equal ? equalWidths(natural, min, available) : columnWidths(natural, min, available);
-  const tableWidth = widths.reduce((a, b) => a + b, 0) + TABLE_GAP * (cols - 1);
+  const tableWidth = widths.reduce((a, b) => a + b, 0) + TABLE_GAP * (cols - 1) + 2 * pad;
   const left = Math.max(0, (opts.textWidth - tableWidth) / 2);
   const xs: number[] = [];
-  let x = 0;
+  let x = pad;
   for (const w of widths) {
     xs.push(x);
     x += w + TABLE_GAP;
