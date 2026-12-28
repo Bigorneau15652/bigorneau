@@ -1,10 +1,10 @@
 // Reading and writing of a callout in the text of a note, for the callout editor: where the callout under the cursor starts and ends, the
 // fields of the window (type, title, text, folding, look) read from its lines, and the lines written back exactly as Obsidian and the
 // Callout Manager plugin write them. This module does not depend on Obsidian: it is tested with node --test.
-import { CalloutOverride, formatCalloutOverride, parseCalloutOverride, splitCalloutHead } from "./export/callout";
+import { calloutMetaOf, CalloutOverride, formatCalloutOverride, parseCalloutOverride, splitCalloutHead } from "./export/callout";
 
-// How the callout is painted: as the setting of the export says, in colour, in black and white, or in a colour chosen for this callout.
-export type CalloutLookChoice = `default` | `color` | `bw` | `custom`;
+// How the callout is painted in the export: as the setting of the export says, in colour, or in black and white.
+export type CalloutLookChoice = `default` | `color` | `bw`;
 
 // The fields of the window.
 export interface CalloutForm {
@@ -16,12 +16,13 @@ export interface CalloutForm {
   // Content, as the lines of the callout without their `> `. Nested quotes and lists keep their own signs.
   text: string;
   look: CalloutLookChoice;
-  // Colour (`#rrggbb`) of the look `custom`.
+  // Colour (`#rrggbb`) chosen for this callout alone; empty when it keeps the colour of its type. It is written in the metadata of the head
+  // (`[!note|mmw-6bcb5f]`), where Obsidian shows it (with the CSS rule of the plugin snippet) and where the export reads it.
   color: string;
 }
 
 export function emptyForm(): CalloutForm {
-  return { type: `note`, title: ``, fold: ``, text: ``, look: `default`, color: `#448aff` };
+  return { type: `note`, title: ``, fold: ``, text: ``, look: `default`, color: `` };
 }
 
 // A type name as Obsidian accepts it: letters, digits, hyphens and underscores, in lower case (a space becomes a hyphen).
@@ -66,6 +67,7 @@ export function formFromLines(lines: string[]): CalloutForm | null {
   form.type = head.type;
   form.title = head.title;
   form.fold = head.fold ?? ``;
+  form.color = head.color ?? ``;
   const body: string[] = [];
   let seen = false;
   for (const raw of lines.slice(1)) {
@@ -89,28 +91,38 @@ function readMarkLine(line: string): CalloutOverride | null {
   return m ? (parseCalloutOverride(m[1]) ?? {}) : null;
 }
 
+// A line of comment written before version 0.51 with a colour (`%% callout: #336699 %%`) becomes the colour of the callout, kept in colour in the
+// export as it was; the next writing puts the colour in the head and `%% callout: color %%` in the comment.
 function applyOverride(form: CalloutForm, o: CalloutOverride): void {
   if (o.color) {
-    form.look = `custom`;
-    form.color = o.color;
+    form.look = `color`;
+    if (form.color === ``) form.color = o.color;
   } else if (o.mode === `bw`) form.look = `bw`;
   else if (o.mode === `color`) form.look = `color`;
 }
 
-// The override that the look of the form writes (none for the look of the export).
+// The override that the look of the form writes in the line of comment (none for the look of the export).
 export function overrideOfForm(form: CalloutForm): CalloutOverride | undefined {
   if (form.look === `bw`) return { mode: `bw` };
   if (form.look === `color`) return { mode: `color` };
-  if (form.look === `custom` && /^#[0-9a-fA-F]{6}$/.test(form.color)) return { mode: `color`, color: form.color.toLowerCase() };
   return undefined;
 }
 
-// The lines of the callout, written as Obsidian writes them: `> [!type]- Title`, a line of comment if the look is chosen, then the
+// The override that the form gives to the export: the look of the comment and the colour of the head (the preview of the window uses it).
+export function paintOverrideOfForm(form: CalloutForm): CalloutOverride | undefined {
+  const base = overrideOfForm(form);
+  const meta = calloutMetaOf(form.color);
+  return meta === `` ? base : { ...(base ?? {}), paint: form.color.toLowerCase() };
+}
+
+// The lines of the callout, written as Obsidian writes them: `> [!type]- Title` (`> [!type|mmw-6bcb5f]- Title` when a colour is chosen for
+// this callout), a line of comment if the look is chosen, then the
 // content with `> ` in front of each line (`>` alone for an empty line).
 export function linesFromForm(form: CalloutForm): string[] {
   const title = form.title.replace(/[\r\n]+/g, ` `).trim();
   const fold = form.fold === `closed` ? `-` : form.fold === `open` ? `+` : ``;
-  const out = [`> [!${cleanType(form.type)}]${fold}${title === `` ? `` : ` ${title}`}`];
+  const meta = calloutMetaOf(form.color);
+  const out = [`> [!${cleanType(form.type)}${meta === `` ? `` : `|${meta}`}]${fold}${title === `` ? `` : ` ${title}`}`];
   const o = overrideOfForm(form);
   if (o) out.push(`> ${formatCalloutOverride(o)}`);
   const text = form.text.replace(/\r\n?/g, `\n`).replace(/\s+$/, ``);

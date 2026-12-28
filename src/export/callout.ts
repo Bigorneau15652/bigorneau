@@ -59,9 +59,27 @@ export interface CalloutHead {
   title: string;
   // `+` (open) or `-` (folded) written after the type: the callout can be folded in Obsidian. The export always prints the content.
   fold?: `open` | `closed`;
+  // Colour (`#rrggbb`) chosen for this callout alone, written in its metadata.
+  color?: string;
 }
 
-const HEAD_RE = /^\[!([A-Za-z0-9_-]+)\]([+-]?)[ \t]*(.*)$/;
+// `[!type]`, `[!type|metadata]` (Obsidian puts the metadata in the attribute `data-callout-metadata` of the callout), then the folding sign and the title.
+const HEAD_RE = /^\[!([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]([+-]?)[ \t]*(.*)$/;
+
+// The metadata that carries the colour of one callout: `mmw-` and six hexadecimal digits (`[!note|mmw-6bcb5f]`). The same text is the value that
+// the CSS rule of the plugin snippet matches, so that Obsidian paints the callout in that colour too.
+export const CALLOUT_META_PREFIX = `mmw-`;
+
+// The metadata that writes a colour (`#rrggbb`), or an empty text when the colour is not valid.
+export function calloutMetaOf(color: string): string {
+  return /^#[0-9a-fA-F]{6}$/.test(color) ? `${CALLOUT_META_PREFIX}${color.slice(1).toLowerCase()}` : ``;
+}
+
+// The colour (`#rrggbb`) written in the metadata of a callout, or undefined when it holds none.
+export function calloutMetaColor(meta: string | undefined): string | undefined {
+  const m = /(?:^|[ |])mmw-([0-9a-f]{6})(?:$|[ |])/i.exec(meta ?? ``);
+  return m ? `#${m[1].toLowerCase()}` : undefined;
+}
 
 // The kind that a type of callout belongs to; an unknown type is a note.
 export function calloutKindOf(type: string): CalloutKind {
@@ -76,17 +94,23 @@ export function defaultCalloutTitle(type: string): string {
 
 // The first line of a quote split as it is written: the type (in lower case), the sign of folding and the title as typed (possibly empty).
 // Null when the line is not the head of a callout.
-export function splitCalloutHead(line: string): { type: string; fold?: `open` | `closed`; title: string } | null {
+export function splitCalloutHead(line: string): { type: string; fold?: `open` | `closed`; title: string; color?: string } | null {
   const m = HEAD_RE.exec(line.trim());
   if (!m) return null;
-  return { type: m[1].toLowerCase(), title: m[3].trim(), ...(m[2] === `+` ? { fold: `open` as const } : m[2] === `-` ? { fold: `closed` as const } : {}) };
+  const color = calloutMetaColor(m[2]);
+  return {
+    type: m[1].toLowerCase(),
+    title: m[4].trim(),
+    ...(m[3] === `+` ? { fold: `open` as const } : m[3] === `-` ? { fold: `closed` as const } : {}),
+    ...(color ? { color } : {}),
+  };
 }
 
 // The first line of a quote read as the head of a callout, or null when the quote is a plain one.
 export function parseCalloutHead(line: string): CalloutHead | null {
   const h = splitCalloutHead(line);
   if (!h) return null;
-  return { type: h.type, kind: calloutKindOf(h.type), title: h.title === `` ? defaultCalloutTitle(h.type) : h.title, ...(h.fold ? { fold: h.fold } : {}) };
+  return { type: h.type, kind: calloutKindOf(h.type), title: h.title === `` ? defaultCalloutTitle(h.type) : h.title, ...(h.fold ? { fold: h.fold } : {}), ...(h.color ? { color: h.color } : {}) };
 }
 
 // Share of the colour of the type in the ground of a callout (the rest is white): strong enough for a printer to render it, light enough to
@@ -140,6 +164,9 @@ export interface CalloutOverride {
   mode?: `bw` | `color`;
   // Colour of the bar (`#rrggbb`), the ground and the title being derived from it.
   color?: string;
+  // Colour chosen for this callout alone and written in its metadata (`[!note|mmw-6bcb5f]`): it replaces the colour of the type like `color`
+  // does, but it does not ask for the colour look, so that the black and white looks of the export ignore it.
+  paint?: string;
 }
 
 const norm = (s: string): string => s.normalize(`NFD`).replace(/[̀-ͯ]/g, ``).toLowerCase().trim();
@@ -209,6 +236,30 @@ export interface CalloutPaint {
   rgb: string;
 }
 
+// Smallest contrast between the title and the ground of a callout (the level that WCAG asks for normal text).
+const MIN_CONTRAST = 4.5;
+
+// Relative luminance of a colour `#rrggbb` (WCAG).
+function luminance(color: string): number {
+  const [r, g, b] = hexToRgb(color).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// Contrast ratio between two colours `#rrggbb`, from 1 (none) to 21 (black on white).
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// The colour that a callout of this type has when nothing is chosen for it: the one that the style sheets of the vault give to the type
+// (`custom`), else the one of its kind in the theme of Obsidian.
+export function calloutNaturalColor(type: string, custom?: string): string {
+  return custom && /^#[0-9a-fA-F]{6}$/.test(custom) ? custom.toLowerCase() : toHex(RGB[calloutKindOf(type)]);
+}
+
 function hexToRgb(color: string): [number, number, number] {
   return [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
 }
@@ -221,14 +272,17 @@ export function calloutPaint(kind: CalloutKind, look: CalloutLook, override?: Ca
   if (override?.mode === `color` || override?.color) used = `color`;
   else if (override?.mode === `bw` && look === `color`) used = `gray`;
   if (used === `color`) {
-    const own = override?.color ?? (custom && /^#[0-9a-f]{6}$/.test(custom) ? custom : undefined);
+    const own = override?.color ?? override?.paint ?? (custom && /^#[0-9a-f]{6}$/.test(custom) ? custom : undefined);
     const rgb = own ? hexToRgb(own) : RGB[kind];
+    const fill = toHex([rgb[0] * TINT + 255 * (1 - TINT), rgb[1] * TINT + 255 * (1 - TINT), rgb[2] * TINT + 255 * (1 - TINT)]);
+    const dark = toHex([rgb[0] * 0.6, rgb[1] * 0.6, rgb[2] * 0.6]);
     return {
       look: used,
       bar: toHex(rgb),
-      fill: toHex([rgb[0] * TINT + 255 * (1 - TINT), rgb[1] * TINT + 255 * (1 - TINT), rgb[2] * TINT + 255 * (1 - TINT)]),
+      fill,
       frame: ``,
-      ink: toHex([rgb[0] * 0.6, rgb[1] * 0.6, rgb[2] * 0.6]),
+      // The title keeps the dark tone of the colour unless it is hard to read on the ground (a light yellow, for example): then it is black.
+      ink: contrastRatio(dark, fill) >= MIN_CONTRAST ? dark : `#000000`,
       rgb: `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`,
     };
   }

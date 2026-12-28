@@ -494,6 +494,8 @@ const PAIRS: [string, string][] = [
   [`Callouts`, `Callouts`],
   [`Éditeur de callouts`, `Callout editor`],
   [`Le callout a changé pendant que la fenêtre était ouverte : il est inséré à la place du curseur.`, `The callout changed while the window was open: it is inserted at the cursor.`],
+  [`Pour voir la couleur aussi dans Obsidian, activez l'extrait CSS bigorneau-callouts dans Paramètres, Apparence (rechargez la liste des extraits si besoin).`, `To see the colour in Obsidian too, enable the CSS snippet bigorneau-callouts in Settings, Appearance (reload the list of snippets if needed).`],
+  [`La couleur n'a pas pu être écrite dans l'extrait CSS du coffre : elle ne sera visible que dans l'export.`, `The colour could not be written in the CSS snippet of the vault: it will show in the export only.`],
   [`Aspect des callouts dans le PDF, l'aperçu, l'impression et la page HTML. Un callout peut choisir le sien avec une ligne de commentaire sous sa première ligne : > %% callout: bw %% (noir et blanc), > %% callout: color %% (couleur) ou > %% callout: #336699 %% (cette couleur).`, `Look of the callouts in the PDF, the preview, the printing and the HTML page. A callout can choose its own with a line of comment under its first line: > %% callout: bw %% (black and white), > %% callout: color %% (colour) or > %% callout: #336699 %% (this colour).`],
   [`En couleur`, `In colour`],
   [`Noir et blanc : filet noir et fond gris clair`, `Black and white: black bar and light grey ground`],

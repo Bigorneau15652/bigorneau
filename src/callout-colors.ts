@@ -1,9 +1,10 @@
 // Colours of the callouts of the vault. Two sources are read: the CSS snippets that are enabled in the settings of Obsidian (Appearance),
 // where Callout Manager and hand-written styles give their colour to a callout type, and the snippet of the plugin itself (`bigorneau-callouts`),
-// where the callout editor writes the colour that a person chooses for a type. The export prints a custom callout in the colour found there,
-// the one of the plugin snippet winning because it is read last. Only files of the vault are read and written; nothing is executed.
+// where rules written by versions 0.50.1 to 0.50.3 of the plugin may give a colour to a type (the one of the plugin snippet wins because it is
+// read last). The callout editor also writes into that snippet the rule of the colour chosen for one callout, so that Obsidian shows it too.
+// Only files of the vault are read and written; nothing is executed.
 import type { App } from "obsidian";
-import { formatCalloutSnippet, parseCalloutColors } from "./export/callout-css";
+import { CALLOUT_SNIPPET_HEADER, calloutColorRule, hasCalloutColorRule, parseCalloutColors } from "./export/callout-css";
 
 // Name (without `.css`) of the snippet written by the plugin, in the folder of the snippets of the vault.
 export const OWN_SNIPPET = `bigorneau-callouts`;
@@ -52,24 +53,22 @@ export async function loadCalloutColors(app: App): Promise<Record<string, string
   return out;
 }
 
-// Gives a colour (`#rrggbb`) to a callout type, or takes it back with null, in the snippet of the plugin, and tells whether that snippet is
-// enabled in Obsidian (the colour is seen in the notes only when it is). The other snippets of the vault are never touched. Returns null
-// when the type or the colour is not valid, and nothing is written then.
-export async function saveTypeColor(app: App, type: string, color: string | null): Promise<boolean | null> {
-  const key = type.trim().toLowerCase();
-  if (!/^[a-z0-9_-]{1,40}$/.test(key)) return null;
-  if (color !== null && !/^#[0-9a-fA-F]{6}$/.test(color)) return null;
+// Makes sure that the snippet of the plugin holds the rule that paints in `color` (`#rrggbb`) the callouts that carry the metadata of that colour
+// (`[!note|mmw-6bcb5f]`), and tells whether that snippet is enabled in Obsidian (the colour is seen in the notes only when it is). The rule is
+// added at the end of the file, which is created if needed; what the file already holds, rules of a type included, is never changed, and the
+// other snippets of the vault are never touched. Returns null when the colour is not valid, and nothing is written then.
+export async function ensureColorRule(app: App, color: string): Promise<boolean | null> {
+  const rule = calloutColorRule(color);
+  if (rule === ``) return null;
   const adapter = app.vault.adapter;
   const folder = `${app.vault.configDir}/snippets`;
   const path = `${folder}/${OWN_SNIPPET}.css`;
-  const colors = await readSnippet(app, OWN_SNIPPET);
-  if (color === null) delete colors[key];
-  else colors[key] = color.toLowerCase();
-  if (Object.keys(colors).length === 0) {
-    if (await adapter.exists(path)) await adapter.remove(path);
-  } else {
+  const exists = await adapter.exists(path);
+  const css = exists ? await adapter.read(path) : ``;
+  if (!hasCalloutColorRule(css, color)) {
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-    await adapter.write(path, formatCalloutSnippet(colors));
+    const head = css === `` ? CALLOUT_SNIPPET_HEADER : css.endsWith(`\n`) ? css : `${css}\n`;
+    await adapter.write(path, `${head}\n${rule}`);
   }
   return (await enabledSnippets(app)).includes(OWN_SNIPPET);
 }
