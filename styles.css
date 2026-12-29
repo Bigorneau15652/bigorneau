@@ -3398,13 +3398,45 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   margin-top: 2px;
 }
 
-.mmw-tformat-sep {
+/* Colour mode of the window of a table: buttons above the cells, which are selected by a click instead of being typed in. */
+.mmw-tcolors {
   display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.mmw-tcolors-help {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.mmw-tcolors-line {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  margin-top: 2px;
-  color: var(--text-muted);
-  white-space: nowrap;
+}
+
+.mmw-tcolors-name {
+  min-width: 48px;
+}
+
+.mmw-tdata.is-coloring td {
+  cursor: pointer;
+}
+
+.mmw-tdata.is-coloring textarea {
+  pointer-events: none;
+}
+
+.mmw-tdata.is-coloring .mmw-tpick {
+  cursor: pointer;
+}
+
+.mmw-tdata td.mmw-tsel {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -1px;
 }
 
 .mmw-tnumber {

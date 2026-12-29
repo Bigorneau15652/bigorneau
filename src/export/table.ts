@@ -2,6 +2,7 @@
 // bas, en-tete en gras, pas de quadrillage). Largeur des colonnes adaptee au contenu, texte des cellules compose comme celui
 // d'un paragraphe, alignement des colonnes repris du Markdown. Un tableau long se coupe entre deux lignes : l'en-tete est
 // repete en haut de la page suivante (voir paginate.ts).
+import { cellTextColor } from "../table-colors";
 import type { TableStyle } from "../table-marker";
 import type { ColumnAlign } from "./doc-tree";
 import { FontStyle, measureText } from "./font-metrics";
@@ -83,7 +84,7 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
     natural.push(Math.max(nat, mn));
     min.push(mn);
   }
-  const pad = style.header || style.stripes ? TABLE_EDGE_PAD : 0;
+  const pad = style.header || style.stripes || style.colors ? TABLE_EDGE_PAD : 0;
   const available = opts.textWidth - TABLE_GAP * (cols - 1) - 2 * pad;
   const widths = style.equal ? equalWidths(natural, min, available) : columnWidths(natural, min, available);
   const tableWidth = widths.reduce((a, b) => a + b, 0) + TABLE_GAP * (cols - 1) + 2 * pad;
@@ -97,7 +98,20 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
 
   const rows: Row[] = [];
   let headerCount = 0;
+  // Ground of the chosen cells: it covers the cell and half of the space to its neighbours, on every line of the row.
+  const fillsOf = (ri: number): { x: number; width: number; color: string }[] => {
+    const out: { x: number; width: number; color: string }[] = [];
+    for (let c = 0; c < cols; c++) {
+      const color = style.colors?.[`${ri},${c}`]?.b;
+      if (!color) continue;
+      const from = c === 0 ? 0 : xs[c] - TABLE_GAP / 2;
+      const to = c === cols - 1 ? tableWidth : xs[c] + widths[c] + TABLE_GAP / 2;
+      out.push({ x: from, width: to - from, color });
+    }
+    return out;
+  };
   cells.forEach((row, ri) => {
+    const fills = fillsOf(ri);
     const composed = row.map((cell, c) => opts.typeset(cell.inline, widths[c], cell.style));
     const count = Math.max(1, ...composed.map((p) => p.lines.length));
     const start = rows.length;
@@ -110,7 +124,8 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
         if (!l) return;
         const free = Math.max(0, widths[c] - l.width);
         const dx = align[c] === `right` ? free : align[c] === `center` ? free / 2 : 0;
-        lineCells.push({ x: xs[c] + dx, width: widths[c] - dx, text: l.text, runs: l.runs });
+        const color = cellTextColor(style.colors?.[`${ri},${c}`]);
+        lineCells.push({ x: xs[c] + dx, width: widths[c] - dx, text: l.text, runs: l.runs, ...(color ? { color } : {}) });
         text += (text === `` ? `` : ` | `) + l.text;
         for (const n of l.notes) if (!notes.includes(n)) notes.push(n);
       });
@@ -130,6 +145,7 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
         breakAfter: !last || ri === 0 ? INF_PENALTY : 0,
         align: `left`,
         cells: lineCells,
+        ...(fills.length > 0 ? { fills } : {}),
         inset: { top, bottom },
         // En-tete fonce (ecriture blanche) et alternance de lignes, d'apres le style du tableau.
         ...(ri === 0 && style.header ? { shade: { fill: HEADER_FILL, text: `white` as const } } : ri > 0 && style.stripes && ri % 2 === 0 ? { shade: { fill: STRIPE_FILL } } : {}),

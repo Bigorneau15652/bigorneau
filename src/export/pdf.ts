@@ -318,6 +318,8 @@ export async function buildPdf(pages: Page[], baseSetup: PageSetup, opts: PdfOpt
         ops.push(`q ${hexOperands(ic.color)} RG ${num(ICON_STROKE)} w 1 J 1 j ${num(s)} 0 0 ${num(-s)} ${num(left + ic.x)} ${num(H - top)} cm ${iconPdfPath(ic.kind)} S Q`);
       }
       if (row.shade) ops.push(`q ${num(row.shade.fill)} g ${num(left + row.x)} ${num(H - rowTop - row.height)} ${num(row.width)} ${num(row.height)} re f Q`);
+      // Ground of the coloured cells of a table, over the grey of the row and under its rules.
+      for (const f of row.fills ?? []) ops.push(`q ${hexOperands(f.color)} rg ${num(left + row.x + f.x)} ${num(H - rowTop - row.height)} ${num(f.width)} ${num(row.height)} re f Q`);
       if (row.rules) {
         // Filets du tableau, sur toute sa largeur.
         const x1 = left + row.x;
@@ -363,7 +365,7 @@ export async function buildPdf(pages: Page[], baseSetup: PageSetup, opts: PdfOpt
         const cellColor = row.shade?.text !== `white` && row.color ? hexOperands(row.color) : undefined;
         for (const c of row.cells) {
           if (row.highlight) highlightRuns(ops, c.runs, left + row.x + c.x, cellBase, row.fontSize, 0, row.highlight);
-          drawRuns(ops, links, c.runs, left + row.x + c.x, cellBase, row.fontSize, 0, cellColor);
+          drawRuns(ops, links, c.runs, left + row.x + c.x, cellBase, row.fontSize, 0, c.color ? hexOperands(c.color) : cellColor);
         }
         if (row.shade?.text === `white`) ops.push(`Q`);
         return;

@@ -3,6 +3,7 @@
 // le commentaire est invisible en lecture. Ce module ne depend pas d'Obsidian : il sert a l'export et a l'editeur.
 // Les formules des cellules et le nombre de decimales des resultats sont gardes dans le meme repere : "formulas":{"C1":"=A1*B1"},
 // "decimals":2. Les cellules du tableau portent les resultats ; le repere porte les formules, pour qu'elles se retrouvent a la reouverture.
+import { CellColor, cleanColors } from "./table-colors";
 import { cleanFormats, ColumnFormat } from "./table-format";
 import { isStorableFormula, parseReference, TOTAL_FUNCTIONS } from "./table-formula";
 
@@ -22,8 +23,12 @@ export interface TableStyle {
   totalRow?: { row: number; fn: string };
   // Colonne de totaux : numero de sa colonne (la premiere est la colonne 0) et fonction appliquee a toutes ses cellules.
   totalCol?: { col: number; fn: string };
-  // Format des nombres par colonne (la premiere est la colonne 0) : unite et separation des milliers.
+  // Format des nombres par colonne (la premiere est la colonne 0) : unite ecrite apres le nombre.
   formats?: Record<string, ColumnFormat>;
+  // Separate the thousands of every number of the table.
+  thousands?: boolean;
+  // Colours of the cells, by `row,column` (row 0 holds the titles).
+  colors?: Record<string, CellColor>;
 }
 
 // Fonction d'une ligne ou d'une colonne de totaux lue dans le repere : une des fonctions connues, ou vide pour « aucune ».
@@ -85,6 +90,10 @@ export function parseTableMarker(line: string): TableStyle | null {
         if (tcCol !== null && tcFn !== null) out.totalCol = { col: tcCol, fn: tcFn };
         const formats = cleanFormats(r.formats);
         if (formats) out.formats = formats;
+        // Version 0.52.0 kept the separator of thousands in each format (`t`): it now holds for the whole table.
+        if (r.thousands === true || (formats && Object.values(r.formats as Record<string, { t?: unknown }>).some((f) => f?.t === true))) out.thousands = true;
+        const colors = cleanColors(r.colors);
+        if (colors) out.colors = colors;
       }
     } catch {
       // Un repere abime compte comme un repere sans choix.
@@ -106,6 +115,9 @@ export function formatTableMarker(style: TableStyle): string | null {
   if (style.totalCol && readIndex(style.totalCol.col, 1, 100) !== null && readTotalFn(style.totalCol.fn) !== null) body.totalCol = { col: style.totalCol.col, fn: style.totalCol.fn };
   const formats = cleanFormats(style.formats);
   if (formats) body.formats = formats;
+  if (style.thousands) body.thousands = true;
+  const colors = cleanColors(style.colors);
+  if (colors) body.colors = colors;
   return Object.keys(body).length === 0 ? null : `%% mmw-table ${JSON.stringify(body)} %%`;
 }
 

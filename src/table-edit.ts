@@ -1,6 +1,7 @@
 // Edition des tableaux Markdown dans le texte d'une note : retrouver le tableau sous le curseur, ajouter, supprimer et deplacer des
 // lignes et des colonnes, regler l'alignement, ecrire le style (repere %% mmw-table %%) et la legende (ligne « Tableau : ... »), et
 // creer un tableau. Ce module ne depend pas d'Obsidian : il se teste avec node --test.
+import type { CellColor } from "./table-colors";
 import { ColumnFormat } from "./table-format";
 import { CellMapper, mergeFormulas, remapFormulas } from "./table-formula";
 import { formatTableMarker, parseTableMarker, TableStyle } from "./table-marker";
@@ -410,7 +411,7 @@ export function recalcTable(text: string, offset: number, comma: boolean): strin
 // The same for every table of the note that has formulas (used by the export, so that the results are always right). A marker is
 // followed, after blank lines and the name of the table, by its table.
 export function recalcAll(text: string, comma: boolean): string {
-  if (!text.includes(`"formulas"`) && !text.includes(`"totalRow"`) && !text.includes(`"totalCol"`) && !text.includes(`"formats"`)) return text;
+  if (!text.includes(`"formulas"`) && !text.includes(`"totalRow"`) && !text.includes(`"totalCol"`) && !text.includes(`"formats"`) && !text.includes(`"thousands"`)) return text;
   const lines = linesOf(text);
   const starts: number[] = [];
   lines.forEach((line, i) => {
@@ -443,6 +444,17 @@ export function remapStyle(style: TableStyle, map: CellMapper): TableStyle {
     }
     if (Object.keys(formats).length > 0) out.formats = formats;
     else delete out.formats;
+  }
+  if (style.colors) {
+    const colors: Record<string, CellColor> = {};
+    for (const [key, color] of Object.entries(style.colors)) {
+      const [r, c] = key.split(`,`).map(Number);
+      const row = map.row(r);
+      const col = map.col(c);
+      if (row !== null && col !== null) colors[`${row},${col}`] = color;
+    }
+    if (Object.keys(colors).length > 0) out.colors = colors;
+    else delete out.colors;
   }
   if (style.totalRow) {
     const row = map.row(style.totalRow.row);

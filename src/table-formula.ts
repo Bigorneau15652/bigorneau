@@ -3,7 +3,7 @@
 // point. Several cells are separated by a semicolon, a range of cells is written with a colon. Function names are French, with the
 // English names accepted. This module does not depend on Obsidian: it is used by the window of the table, by the command that
 // recalculates a table and by the export, and it is tested with node --test.
-import { autoDecimals, ColumnFormat, readDigits, reformatCell, writeDigits } from "./table-format";
+import { autoDecimals, ColumnFormat, readDigits, reformatCell, separateThousands, unmarkCell, writeDigits } from "./table-format";
 
 // Functions of a row or of a column of totals, as in the list of an Excel table: the name of the function in the formulas, in the order of
 // the list. An empty name means that nothing is calculated.
@@ -22,6 +22,8 @@ export interface FormulaOptions {
   comma: boolean;
   // Format of the numbers of the columns (by column, from 0).
   formats?: Record<string, ColumnFormat>;
+  // Separate the thousands of the numbers.
+  thousands?: boolean;
 }
 
 export interface Evaluated {
@@ -267,7 +269,7 @@ export function applyFormulas(cells: string[][], opts: FormulaOptions): Evaluate
     const ast = asts.get(key);
     if (ast === undefined) {
       // A result written in bold (the cells of a row or of a column of totals) is still a number.
-      const raw = (cells[row]?.[col] ?? ``).trim().replace(/^\*\*(.+)\*\*$/, `$1`);
+      const raw = unmarkCell((cells[row]?.[col] ?? ``).trim()).inner.trim();
       if (raw === ``) return { k: `empty` };
       // In a column of percentages, `45 %` counts as 0.45, as in a spreadsheet.
       const format = opts.formats?.[String(col)];
@@ -387,14 +389,20 @@ export function applyFormulas(cells: string[][], opts: FormulaOptions): Evaluate
       const format = opts.formats?.[String(c)];
       const ast = asts.get(key);
       // A typed number takes the format of its column.
-      if (ast === undefined) return format ? reformatCell(cell ?? ``, format, format, opts.decimals, opts.comma) : cell;
+      const thousands = opts.thousands === true;
+      if (ast === undefined) {
+        if (format) return reformatCell(cell ?? ``, format, format, opts.decimals, opts.comma, thousands);
+        return thousands ? separateThousands(cell ?? ``, true, true) : cell;
+      }
       try {
         const v = valueAt(c, r);
         if (v.k !== `num`) return ERR_SYNTAX;
         if (!Number.isFinite(v.v)) return ERR_VALUE;
-        if (!format || (!(ast instanceof FormulaError) && ast.k === `call` && NO_UNIT_FUNCTIONS.includes(ast.name))) return formatNumber(v.v, opts);
+        if (!format || (!(ast instanceof FormulaError) && ast.k === `call` && NO_UNIT_FUNCTIONS.includes(ast.name))) {
+          return thousands ? separateThousands(formatNumber(v.v, opts), true, false) : formatNumber(v.v, opts);
+        }
         const written = formatNumber(v.v * (format.u === `%` ? 100 : 1), { decimals: opts.decimals ?? autoDecimals(format), comma: false });
-        return writeDigits(written, format, 0, opts.comma);
+        return writeDigits(written, format, 0, opts.comma, thousands);
       } catch (e) {
         return e instanceof FormulaError ? e.code : ERR_SYNTAX;
       }

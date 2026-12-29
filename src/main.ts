@@ -809,7 +809,7 @@ export default class MindmapWritingPlugin extends Plugin {
       const cells = typed.slice(0, totalRow ? totalRow.row : typed.length).map((r) => (totalCol ? r.slice(0, totalCol.col) : r));
       new TableModal(
         this.app,
-        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells, align: totalCol ? norm.data.align.slice(0, totalCol.col) : norm.data.align, decimals: ctx.style.decimals ?? null, totalRow: totalRow ? totalRow.fn : null, totalCol: totalCol ? totalCol.fn : null, formats: norm.style.formats },
+        { edit: true, options: { header: ctx.style.header === true, stripes: ctx.style.stripes === true, caption: ctx.captionLine !== undefined }, captionText: ctx.caption ?? ``, cells, align: totalCol ? norm.data.align.slice(0, totalCol.col) : norm.data.align, decimals: ctx.style.decimals ?? null, totalRow: totalRow ? totalRow.fn : null, totalCol: totalCol ? totalCol.fn : null, formats: norm.style.formats, thousands: norm.style.thousands, colors: norm.style.colors },
         (choice) => {
           const now = editor.getValue();
           // Choices the window does not offer (equal columns) are kept as they were. The formulas are read again from the cells, and the
@@ -820,6 +820,10 @@ export default class MindmapWritingPlugin extends Plugin {
           delete style.totalCol;
           delete style.formats;
           if (choice.formats) style.formats = choice.formats;
+          delete style.thousands;
+          if (choice.thousands) style.thousands = true;
+          delete style.colors;
+          if (choice.colors) style.colors = choice.colors;
           if (choice.totalRow !== null) style.totalRow = { row: choice.rows, fn: choice.totalRow };
           if (choice.totalCol !== null) style.totalCol = { col: choice.cols, fn: choice.totalCol };
           if (choice.decimals === null) delete style.decimals;
@@ -847,7 +851,7 @@ export default class MindmapWritingPlugin extends Plugin {
       { edit: false, options: { header: s.tableHeader, stripes: s.tableStripes, caption: s.tableCaption }, captionText: `` },
       (choice) => {
         const block = newTableBlock(
-          { rows: choice.cells.length, cols: choice.align.length, style: { header: choice.header, stripes: choice.stripes, equal: true, ...(choice.decimals === null ? {} : { decimals: choice.decimals }), ...(choice.totalRow === null ? {} : { totalRow: { row: choice.rows, fn: choice.totalRow } }), ...(choice.totalCol === null ? {} : { totalCol: { col: choice.cols, fn: choice.totalCol } }), ...(choice.formats ? { formats: choice.formats } : {}) }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align, comma: currentLang() === `fr` },
+          { rows: choice.cells.length, cols: choice.align.length, style: { header: choice.header, stripes: choice.stripes, equal: true, ...(choice.decimals === null ? {} : { decimals: choice.decimals }), ...(choice.totalRow === null ? {} : { totalRow: { row: choice.rows, fn: choice.totalRow } }), ...(choice.totalCol === null ? {} : { totalCol: { col: choice.cols, fn: choice.totalCol } }), ...(choice.formats ? { formats: choice.formats } : {}), ...(choice.thousands ? { thousands: true } : {}), ...(choice.colors ? { colors: choice.colors } : {}) }, caption: choice.caption, captionText: choice.captionText, word: captionWord(text), cells: choice.cells, align: choice.align, comma: currentLang() === `fr` },
           text.includes(`\r\n`) ? `\r\n` : `\n`
         );
         const at = editor.posToOffset(editor.getCursor(`to`));

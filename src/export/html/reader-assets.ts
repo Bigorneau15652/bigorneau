@@ -82,6 +82,7 @@ body.plein main{margin:0;padding:24px 8px 60px}
 .feuille table.entete tr:first-child td{background:var(--entete);font-weight:bold}
 .feuille table.zebre tr:nth-child(even) td{background:var(--zebre)}
 .feuille table.egal{table-layout:fixed;width:100%}
+.feuille td[style]{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .feuille td.al-r{text-align:right}
 .feuille td.al-c{text-align:center}
 .fx{display:inline-block;height:1.1em;fill:currentColor}
