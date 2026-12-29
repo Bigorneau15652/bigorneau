@@ -6,7 +6,7 @@ import { currentLang, t } from "./i18n";
 import { addColumn, addRow, adjustStyle, Align, deleteColumn, deleteRow, findTable, moveColumn, moveRow, recalcTable, remapStyle, replaceTable, setAlign, setCaption, setTableStyle, TableData, tableContext, TableSpan } from "./table-edit";
 import type { CellMapper } from "./table-formula";
 import { applyOrder, planSort, SortDir } from "./table-sort";
-import { hasTotals } from "./table-totals";
+import { isComputed } from "./table-totals";
 import { pasteIntoTable, TablePaste } from "./table-paste";
 
 export interface MenuSpec {
@@ -103,7 +103,7 @@ export function tableMenu(text: string, offset: number, target?: Partial<CellTar
       ],
     },
     { separator: true },
-    { title: t(`Recalculer le tableau`), icon: `calculator`, disabled: ctx.style.formulas === undefined && !hasTotals(ctx.style), run: (current) => recalcTable(current, span.from, currentLang() === `fr`) },
+    { title: t(`Recalculer le tableau`), icon: `calculator`, disabled: !isComputed(ctx.style), run: (current) => recalcTable(current, span.from, currentLang() === `fr`) },
     { separator: true },
     { title: t(`Ligne d'en-tête foncée`), icon: `panel-top`, checked: ctx.style.header === true, run: style(`header`) },
     { title: t(`Alternance de lignes`), icon: `rows-3`, checked: ctx.style.stripes === true, run: style(`stripes`) },

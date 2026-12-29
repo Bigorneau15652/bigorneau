@@ -5,6 +5,7 @@
 import { App, Modal, Setting } from "obsidian";
 import { currentLang, t } from "./i18n";
 import { Align, fitCells } from "./table-edit";
+import { cleanFormats, ColumnFormat, isValidUnit, reformatCell } from "./table-format";
 import { columnName } from "./table-formula";
 import type { TableStyle } from "./table-marker";
 import { SortDir, sortGrid } from "./table-sort";
@@ -34,6 +35,8 @@ export interface TableChoice extends TableOptions {
   // and `cols` do not count them, but `cells` and `align` do.
   totalRow: string | null;
   totalCol: string | null;
+  // Format of the numbers of the columns, by column from 0, the column of totals included.
+  formats?: Record<string, ColumnFormat>;
 }
 
 export interface TableModalInit {
@@ -48,6 +51,32 @@ export interface TableModalInit {
   decimals?: number | null;
   totalRow?: string | null;
   totalCol?: string | null;
+  // Formats of the columns, the one of the column of totals at the index after the last column of data.
+  formats?: Record<string, ColumnFormat>;
+}
+
+// Kind of format chosen in the list of a column: none, a plain number, an amount in euros, a percentage or a unit that the user types.
+type FormatKind = `` | `number` | `euro` | `percent` | `custom`;
+
+interface ColumnChoice {
+  kind: FormatKind;
+  // Unit typed for the kind `custom`.
+  unit: string;
+  thousands: boolean;
+}
+
+// Choice shown in the window for a format read in a table.
+function choiceOf(format: ColumnFormat | undefined): ColumnChoice {
+  if (!format) return { kind: ``, unit: ``, thousands: false };
+  const kind: FormatKind = format.u === `` ? `number` : format.u === `€` ? `euro` : format.u === `%` ? `percent` : `custom`;
+  return { kind, unit: kind === `custom` ? format.u : ``, thousands: format.t };
+}
+
+// Format of a column for a choice of the window, or undefined for none.
+function formatOf(choice: ColumnChoice): ColumnFormat | undefined {
+  if (choice.kind === ``) return undefined;
+  const u = choice.kind === `euro` ? `€` : choice.kind === `percent` ? `%` : choice.kind === `custom` && isValidUnit(choice.unit) ? choice.unit : ``;
+  return { u, t: choice.thousands };
 }
 
 // Name of a column in a spreadsheet: A to Z, then AA, AB and so on.
@@ -68,6 +97,9 @@ export class TableModal extends Modal {
   // Function of the row and of the column of totals: null when there is none, an empty text for "nothing calculated".
   private totalRow: string | null;
   private totalCol: string | null;
+  // Choice of format of each column of data, and the one of the column of totals.
+  private choices: ColumnChoice[] = [];
+  private totalChoice: ColumnChoice;
   private squares: HTMLElement[][] = [];
   private label!: HTMLElement;
   private rowsField!: HTMLInputElement;
@@ -95,6 +127,8 @@ export class TableModal extends Modal {
     this.maxCols = Math.max(MAX_COLS, cols);
     this.rows = Math.max(1, rows);
     this.cols = Math.max(1, cols);
+    this.choices = Array.from({ length: this.cols }, (_c, i) => choiceOf(init.formats?.[String(i)]));
+    this.totalChoice = choiceOf(this.totalCol === null ? undefined : init.formats?.[String(this.cols)]);
   }
 
   // Builds the window: choices, size, cells and buttons.
@@ -263,6 +297,12 @@ export class TableModal extends Modal {
       th.createSpan({ text: columnLetter(c) });
       if (c < this.cols) this.sortButton(th, c, `desc`);
     }
+    // Format of the numbers of each column, the column of totals included.
+    const formats = table.querySelector(`thead`)?.createEl(`tr`);
+    formats?.createEl(`th`, { text: t(`Format`), cls: `mmw-tnumber` });
+    for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
+      if (formats) this.formatCell(formats.createEl(`th`, { cls: `mmw-tformat` }), c);
+    }
     const body = table.createEl(`tbody`);
     for (let r = 0; r < this.rows; r++) {
       const line = body.createEl(`tr`);
@@ -280,6 +320,14 @@ export class TableModal extends Modal {
           this.setCell(r, c, input.value);
           this.grow(input);
           this.refreshResults();
+        });
+        // A number typed in a column with a format takes it when the field is left.
+        input.addEventListener(`change`, () => {
+          const format = r > 0 ? formatOf(this.choiceAt(c)) : undefined;
+          if (!format || input.value.trim().startsWith(`=`)) return;
+          input.value = reformatCell(input.value, format, format, this.decimals, currentLang() === `fr`);
+          this.setCell(r, c, input.value);
+          this.grow(input);
         });
         // Enter goes to the cell below, as in a spreadsheet.
         input.addEventListener(`keydown`, (e) => {
@@ -314,6 +362,58 @@ export class TableModal extends Modal {
     this.warning.setText(lost > 0 ? t(`Cellules remplies hors de la taille choisie : {0}. Elles seront supprimées à l'enregistrement.`, lost) : ``);
   }
 
+  // Choice of format of a column (the one after the last column of data is the column of totals).
+  private choiceAt(col: number): ColumnChoice {
+    if (col >= this.cols) return this.totalChoice;
+    while (this.choices.length <= col) this.choices.push(choiceOf(undefined));
+    return this.choices[col];
+  }
+
+  // List of formats, box of the separator of thousands and field of a typed unit, at the top of a column.
+  private formatCell(parent: HTMLElement, col: number): void {
+    const choice = this.choiceAt(col);
+    const list = parent.createEl(`select`, { cls: `mmw-tformat-list`, attr: { "aria-label": t(`Format des nombres de la colonne {0}`, columnLetter(col)) } });
+    const entries: [FormatKind, string][] = [[``, t(`Aucun format`)], [`number`, t(`Nombre simple`)], [`euro`, `€`], [`percent`, `%`], [`custom`, t(`Unité libre`)]];
+    for (const [value, text] of entries) list.createEl(`option`, { text, attr: { value } });
+    list.value = choice.kind;
+    const box = parent.createEl(`label`, { cls: `mmw-tformat-sep` });
+    const check = box.createEl(`input`, { attr: { type: `checkbox` } });
+    check.checked = choice.thousands;
+    box.createSpan({ text: t(`Séparer les milliers`) });
+    list.addEventListener(`change`, () => {
+      const kind = list.value as FormatKind;
+      // The separator of thousands is on when a first format is chosen, off with no format.
+      this.changeFormat(col, { kind, unit: choice.unit, thousands: kind === `` ? false : choice.kind === `` ? true : choice.thousands });
+    });
+    check.addEventListener(`change`, () => this.changeFormat(col, { kind: choice.kind === `` ? `number` : choice.kind, unit: choice.unit, thousands: check.checked }));
+    if (choice.kind !== `custom`) return;
+    const unit = parent.createEl(`input`, { cls: `mmw-tformat-unit`, attr: { type: `text`, maxlength: `12`, placeholder: t(`kWh, m²…`), "aria-label": t(`Unité de la colonne {0}`, columnLetter(col)) } });
+    unit.value = choice.unit;
+    unit.addEventListener(`change`, () => {
+      const value = unit.value.trim();
+      if (!isValidUnit(value)) {
+        this.warning.setText(t(`Cette unité n'est pas acceptée : elle commence par une lettre ou un symbole et ne contient ni | ni accolades.`));
+        return;
+      }
+      this.changeFormat(col, { kind: `custom`, unit: value, thousands: choice.thousands });
+    });
+  }
+
+  // Changes the format of a column and writes its numbers again with it.
+  private changeFormat(col: number, next: ColumnChoice): void {
+    const from = formatOf(this.choiceAt(col));
+    if (col >= this.cols) this.totalChoice = next;
+    else this.choices[col] = next;
+    const to = formatOf(next);
+    if (col < this.cols) {
+      this.content.forEach((row, r) => {
+        const cell = row[col];
+        if (r > 0 && cell !== undefined && !cell.trim().startsWith(`=`)) row[col] = reformatCell(cell, from, to, this.decimals, currentLang() === `fr`);
+      });
+    }
+    this.renderData();
+  }
+
   // Small button above a column that sorts the rows of data by it.
   private sortButton(parent: HTMLElement, col: number, dir: SortDir): void {
     const label = dir === `asc` ? t(`Trier la colonne par ordre croissant`) : t(`Trier la colonne par ordre décroissant`);
@@ -346,6 +446,12 @@ export class TableModal extends Modal {
   // Style that the row and the column of totals give to the table, for the size chosen.
   private totalsStyle(): TableStyle {
     const style: TableStyle = {};
+    const formats: Record<string, ColumnFormat> = {};
+    for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
+      const format = formatOf(this.choiceAt(c));
+      if (format) formats[String(c)] = format;
+    }
+    style.formats = cleanFormats(formats);
     if (this.totalRow !== null) style.totalRow = { row: this.rows, fn: this.totalRow };
     if (this.totalCol !== null) style.totalCol = { col: this.cols, fn: this.totalCol };
     return style;
@@ -400,6 +506,7 @@ export class TableModal extends Modal {
       decimals: this.decimals,
       totalRow: this.totalRow,
       totalCol: this.totalCol,
+      formats: this.totalsStyle().formats,
     };
     this.close();
     this.onSubmit(choice);

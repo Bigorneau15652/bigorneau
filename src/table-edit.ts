@@ -1,9 +1,10 @@
 // Edition des tableaux Markdown dans le texte d'une note : retrouver le tableau sous le curseur, ajouter, supprimer et deplacer des
 // lignes et des colonnes, regler l'alignement, ecrire le style (repere %% mmw-table %%) et la legende (ligne « Tableau : ... »), et
 // creer un tableau. Ce module ne depend pas d'Obsidian : il se teste avec node --test.
+import { ColumnFormat } from "./table-format";
 import { CellMapper, mergeFormulas, remapFormulas } from "./table-formula";
 import { formatTableMarker, parseTableMarker, TableStyle } from "./table-marker";
-import { hasTotals, resolveTable } from "./table-totals";
+import { resolveTable, isComputed } from "./table-totals";
 
 export type Align = `none` | `left` | `center` | `right`;
 
@@ -400,7 +401,7 @@ export function recalcTable(text: string, offset: number, comma: boolean): strin
   const found = findTable(text, offset);
   if (!found) return null;
   const ctx = tableContext(text, found);
-  if (!ctx.style.formulas && !hasTotals(ctx.style)) return null;
+  if (!isComputed(ctx.style)) return null;
   const done = resolveTable(mergeFormulas(found.rows, ctx.style.formulas), ctx.style, { decimals: ctx.style.decimals ?? null, comma });
   const changed = done.values.some((row, r) => row.some((cell, c) => cell !== found.rows[r][c]));
   return changed ? replaceTable(text, found, { rows: done.values, align: found.align }) : null;
@@ -409,12 +410,12 @@ export function recalcTable(text: string, offset: number, comma: boolean): strin
 // The same for every table of the note that has formulas (used by the export, so that the results are always right). A marker is
 // followed, after blank lines and the name of the table, by its table.
 export function recalcAll(text: string, comma: boolean): string {
-  if (!text.includes(`"formulas"`) && !text.includes(`"totalRow"`) && !text.includes(`"totalCol"`)) return text;
+  if (!text.includes(`"formulas"`) && !text.includes(`"totalRow"`) && !text.includes(`"totalCol"`) && !text.includes(`"formats"`)) return text;
   const lines = linesOf(text);
   const starts: number[] = [];
   lines.forEach((line, i) => {
     const marker = line.text.includes(`mmw-table`) ? parseTableMarker(line.text) : null;
-    if (!marker || (!marker.formulas && !hasTotals(marker))) return;
+    if (!marker || !isComputed(marker)) return;
     let j = i + 1;
     while (j < lines.length && (lines[j].text.trim() === `` || CAPTION_RE.test(lines[j].text.trim()))) j++;
     if (j < lines.length && lines[j].text.trim().startsWith(`|`)) starts.push(lines[j].start);
@@ -433,6 +434,15 @@ export function remapStyle(style: TableStyle, map: CellMapper): TableStyle {
     const formulas = remapFormulas(style.formulas, map);
     if (Object.keys(formulas).length > 0) out.formulas = formulas;
     else delete out.formulas;
+  }
+  if (style.formats) {
+    const formats: Record<string, ColumnFormat> = {};
+    for (const [key, format] of Object.entries(style.formats)) {
+      const col = map.col(Number(key));
+      if (col !== null) formats[String(col)] = format;
+    }
+    if (Object.keys(formats).length > 0) out.formats = formats;
+    else delete out.formats;
   }
   if (style.totalRow) {
     const row = map.row(style.totalRow.row);
@@ -453,7 +463,7 @@ export function adjustStyle(text: string, offset: number, adjust: (style: TableS
   const found = findTable(text, offset);
   if (!found) return text;
   const ctx = tableContext(text, found);
-  if (!ctx.style.formulas && !hasTotals(ctx.style)) return text;
+  if (!isComputed(ctx.style)) return text;
   const written = setTableStyle(text, found, adjust(ctx.style));
   // The marker is above the table: the table moves by the difference of length.
   return recalcTable(written, found.from + (written.length - text.length), comma) ?? written;

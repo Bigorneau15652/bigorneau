@@ -3,6 +3,7 @@
 // le commentaire est invisible en lecture. Ce module ne depend pas d'Obsidian : il sert a l'export et a l'editeur.
 // Les formules des cellules et le nombre de decimales des resultats sont gardes dans le meme repere : "formulas":{"C1":"=A1*B1"},
 // "decimals":2. Les cellules du tableau portent les resultats ; le repere porte les formules, pour qu'elles se retrouvent a la reouverture.
+import { cleanFormats, ColumnFormat } from "./table-format";
 import { isStorableFormula, parseReference, TOTAL_FUNCTIONS } from "./table-formula";
 
 export interface TableStyle {
@@ -21,6 +22,8 @@ export interface TableStyle {
   totalRow?: { row: number; fn: string };
   // Colonne de totaux : numero de sa colonne (la premiere est la colonne 0) et fonction appliquee a toutes ses cellules.
   totalCol?: { col: number; fn: string };
+  // Format des nombres par colonne (la premiere est la colonne 0) : unite et separation des milliers.
+  formats?: Record<string, ColumnFormat>;
 }
 
 // Fonction d'une ligne ou d'une colonne de totaux lue dans le repere : une des fonctions connues, ou vide pour « aucune ».
@@ -80,6 +83,8 @@ export function parseTableMarker(line: string): TableStyle | null {
         const tcCol = tc ? readIndex(tc.col, 1, 100) : null;
         const tcFn = tc ? readTotalFn(tc.fn) : null;
         if (tcCol !== null && tcFn !== null) out.totalCol = { col: tcCol, fn: tcFn };
+        const formats = cleanFormats(r.formats);
+        if (formats) out.formats = formats;
       }
     } catch {
       // Un repere abime compte comme un repere sans choix.
@@ -99,6 +104,8 @@ export function formatTableMarker(style: TableStyle): string | null {
   if (formulas) body.formulas = formulas;
   if (style.totalRow && readIndex(style.totalRow.row, 1, 500) !== null && readTotalFn(style.totalRow.fn) !== null) body.totalRow = { row: style.totalRow.row, fn: style.totalRow.fn };
   if (style.totalCol && readIndex(style.totalCol.col, 1, 100) !== null && readTotalFn(style.totalCol.fn) !== null) body.totalCol = { col: style.totalCol.col, fn: style.totalCol.fn };
+  const formats = cleanFormats(style.formats);
+  if (formats) body.formats = formats;
   return Object.keys(body).length === 0 ? null : `%% mmw-table ${JSON.stringify(body)} %%`;
 }
 
