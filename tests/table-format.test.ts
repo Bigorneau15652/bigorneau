@@ -6,6 +6,7 @@ import { formatTableMarker, parseTableMarker } from "../src/table-marker";
 import { newTableBlock, recalcTable, remapStyle, rewriteTable } from "../src/table-edit";
 import { planSort } from "../src/table-sort";
 import { composeNote } from "../src/export/compose";
+import { measureText } from "../src/export/font-metrics";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { renderHtml } from "../src/export/html/html-doc";
 import { resolveTable } from "../src/table-totals";
@@ -109,4 +110,18 @@ test(`the export draws the colours of the cells, black or white being chosen on 
   assert.equal(rows[1].fills?.[0]?.color, `#1f4e79`);
   assert.deepEqual(rows[1].cells?.map((c) => c.color), [`#ffffff`, `#c00000`]);
   assert.equal(rows[0].fills, undefined);
+});
+
+test(`a number with separated thousands is never wider than its column in the export, bold or not`, () => {
+  for (const columns of [6, 8, 11]) {
+    const value = `1${S}400,00${S}€`;
+    const line = (cells: string[]): string => `| ${cells.join(` | `)} |`;
+    const head = line(Array.from({ length: columns }, (_c, i) => `Conséquences ${i}`));
+    const rule = line(Array.from({ length: columns }, () => `---`));
+    const row = line(Array.from({ length: columns }, (_c, i) => (i % 2 === 0 ? `**${value}**` : value)));
+    const rows = composeNote(`${head}\n${rule}\n${row}\n`, `N.md`).pages.flatMap((p) => p.rows).filter((r) => r.kind === `table`);
+    const last = rows[rows.length - 1];
+    assert.equal(last.cells?.length, columns);
+    last.cells?.forEach((cell, c) => assert.ok(measureText(cell.text, last.fontSize, c % 2 === 0 ? `bold` : `regular`).width <= cell.width + 0.01, `${columns} columns, column ${c}`));
+  }
 });

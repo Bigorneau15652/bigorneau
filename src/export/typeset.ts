@@ -970,8 +970,8 @@ class Typesetter {
         fontSize: size,
         leading: lead,
         prepare: (text) => this.inline(text),
-        typeset: (text, width, style) => {
-          const r = typesetParagraph(text, { language: this.language, fontSize: size, lineWidth: width, indent: 0, align: `left`, hyphenate: true, style: inFamilyOf(this.bodyStyle, style), params: this.params });
+        typeset: (text, width, style, cellSize) => {
+          const r = typesetParagraph(text, { language: this.language, fontSize: cellSize, lineWidth: width, indent: 0, align: `left`, hyphenate: true, style: inFamilyOf(this.bodyStyle, style), params: this.params });
           this.missing.push(...r.missing);
           if (r.pass > 0) {
             this.stats.passes[r.pass - 1]++;
