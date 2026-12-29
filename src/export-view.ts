@@ -301,6 +301,14 @@ export class ExportPreviewView extends ItemView {
       fill.style.background = `rgb(${Math.round(row.shade.fill * 255)}, ${Math.round(row.shade.fill * 255)}, ${Math.round(row.shade.fill * 255)})`;
       if (row.shade.text === `white`) el.style.color = `#fff`;
     }
+    // Ground of the coloured cells of a table, over the grey of the row and under its rules.
+    for (const f of row.fills ?? []) {
+      el.style.position = `relative`;
+      const fill = el.createDiv({ cls: `mmw-row-fill` });
+      fill.style.left = `${row.x + f.x}pt`;
+      fill.style.width = `${f.width}pt`;
+      fill.style.background = f.color;
+    }
     if (row.rules) {
       // Filets du tableau, sur toute sa largeur.
       el.style.position = `relative`;
@@ -369,6 +377,7 @@ export class ExportPreviewView extends ItemView {
         cell.style.top = `${row.inset?.top ?? 0}pt`;
         cell.style.lineHeight = `${inner}pt`;
         if (row.color && row.shade?.text !== `white`) cell.style.color = row.color;
+        if (c.color) cell.style.color = c.color;
         this.appendRuns(cell, c.runs, row.highlight);
       }
       return;

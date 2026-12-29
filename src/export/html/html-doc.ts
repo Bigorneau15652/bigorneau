@@ -1,6 +1,7 @@
 // HTML export: turns the document tree of a note into one self-contained HTML page that works as a reader (menus of the headings and
 // of the thumbnails on the left, light and dark themes, full screen and wide mode on the right, images, 360 degree panoramas and
 // embedded videos). No access to Obsidian: the module is tested with node --test.
+import { cellTextColor } from "../../table-colors";
 import { defaultParagraphSettings, ParagraphSettings } from "../../paragraph-format";
 import { BASE_POINTS, defaultTypography, HeadingSpec, TextSpec, TypographyStyle } from "../../text-style";
 import { calloutPaint, CalloutLook } from "../callout";
@@ -380,14 +381,17 @@ class Renderer {
     let html = `${alias}<div class="tableau-defil"><table${id ? ` id="${id}"` : ``} class="${classes.join(` `)}">`;
     if (label) html += `<caption><strong>${escapeHtml(label)}</strong>${this.texts.colon}${this.highlighted(this.inline(b.caption ?? ``), this.ty.caption, `legende`)}</caption>`;
     html += `<tbody>`;
-    for (const row of b.rows) {
+    b.rows.forEach((row, r) => {
       html += `<tr>`;
       row.forEach((cell, c) => {
         const align = b.align[c];
-        html += `<td${align && align !== `left` ? ` class="al-${align === `right` ? `r` : `c`}"` : ``}>${this.inline(cell)}</td>`;
+        const color = b.style?.colors?.[`${r},${c}`];
+        const text = cellTextColor(color);
+        const paint = `${color?.b ? `background:${color.b};` : ``}${text ? `color:${text};` : ``}`;
+        html += `<td${align && align !== `left` ? ` class="al-${align === `right` ? `r` : `c`}"` : ``}${paint === `` ? `` : ` style="${paint}"`}>${this.inline(cell)}</td>`;
       });
       html += `</tr>`;
-    }
+    });
     return `${html}</tbody></table></div>`;
   }
 

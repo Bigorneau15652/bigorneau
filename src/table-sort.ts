@@ -3,6 +3,7 @@
 // number are understood, and so are the dates 31/12/2026 and 2026-12-31), texts in the French alphabetical order without regard to
 // capitals or accents, numbers before texts, and empty cells always at the end. The sort is stable. A formula follows its row: the plan
 // tells where every row goes, and the formulas are remapped with it. This module does not depend on Obsidian: it is tested with node --test.
+import { unmarkCell } from "./table-format";
 import { cellReference, parseReference, remapFormulas } from "./table-formula";
 
 export type SortDir = `asc` | `desc`;
@@ -17,8 +18,7 @@ const DATE_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // Key of one cell of the table, as it is written in the note (a total in bold counts as its number).
 export function sortKey(raw: string): SortKey {
-  const text = raw
-    .replace(/^\*\*(.+)\*\*$/, `$1`)
+  const text = unmarkCell(raw).inner
     .replace(/<br\s*\/?>/gi, ` `)
     .trim();
   if (text === ``) return { kind: `empty` };

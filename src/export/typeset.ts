@@ -135,6 +135,8 @@ export interface RowCell {
   width: number;
   text: string;
   runs: LineRun[];
+  // Colour of the text of the cell (`#rrggbb`) when it differs from the one of the row.
+  color?: string;
 }
 
 // Figure ou tableau flottant : lignes a placer ensemble, et espace qui les separe du texte.
@@ -185,6 +187,8 @@ export interface Row {
   rules?: { top?: boolean; bottom?: boolean };
   // Fond de la ligne (gris, 0 noir et 1 blanc) et, pour un fond fonce, ecriture blanche.
   shade?: { fill: number; text?: `white` };
+  // Grounds of the coloured cells of a row of a table: position from the left edge of the row, width and colour.
+  fills?: { x: number; width: number; color: string }[];
   table?: { id: number; header: Row[] };
   // Image d'une figure, centree dans la ligne.
   image?: { target: string; width: number; height: number };
