@@ -48,7 +48,14 @@ export function calloutColorRule(color: string): string {
   const meta = calloutMetaOf(color);
   if (meta === ``) return ``;
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)).join(`, `);
-  return `.callout[data-callout][data-callout-metadata="${meta}"] {\n  --callout-color: ${rgb};\n}\n`;
+  return `.callout[data-callout][data-callout-metadata="${meta}"] {\n  --callout-color: rgb(${rgb});\n}\n`;
+}
+
+// Rewrites the values `--callout-color: r, g, b;` of a snippet as `--callout-color: rgb(r, g, b);`. Obsidian reads the variable as a whole colour (the
+// way Callout Manager writes it); three bare numbers are not a colour for it and take every colour off the callout. Versions 0.50.1 to 0.51.0 of the
+// plugin wrote them that way, so the snippet of the plugin is repaired when a colour is written into it again.
+export function fixCalloutColorValues(css: string): string {
+  return css.replace(/(--callout-color\s*:\s*)(\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3})(\s*[;}])/g, (_m, head: string, rgb: string, tail: string) => `${head}rgb(${rgb.replace(/\s+/g, ``).replace(/,/g, `, `)})${tail}`);
 }
 
 // Whether the text of a snippet already holds the rule of this colour.

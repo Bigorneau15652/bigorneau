@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { ensureColorRule, loadCalloutColors } from "../src/callout-colors";
 import { CALLOUT_SWATCHES, calloutPaint } from "../src/export/callout";
-import { CALLOUT_SNIPPET_HEADER, calloutColorRule, hasCalloutColorRule, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
+import { CALLOUT_SNIPPET_HEADER, calloutColorRule, fixCalloutColorValues, hasCalloutColorRule, parseCalloutColors, parseCssColor } from "../src/export/callout-css";
 import { composeNote } from "../src/export/compose";
 import { buildExportDoc } from "../src/export/doc-tree";
 import { renderHtml } from "../src/export/html/html-doc";
@@ -98,7 +98,7 @@ test(`la page HTML dessine un callout personnalise dans sa couleur`, () => {
 test(`calloutColorRule writes the rule of one colour and nothing for an invalid colour`, () => {
   const rule = calloutColorRule(`#0A8C64`);
   assert.ok(rule.includes(`.callout[data-callout][data-callout-metadata="mmw-0a8c64"]`));
-  assert.ok(rule.includes(`--callout-color: 10, 140, 100;`));
+  assert.ok(rule.includes(`--callout-color: rgb(10, 140, 100);`));
   assert.equal(calloutColorRule(`red`), ``);
   assert.equal(calloutColorRule(`#fff`), ``);
   assert.equal(calloutColorRule(`#12345"}`), ``);
@@ -157,14 +157,25 @@ test(`ensureColorRule creates the snippet, adds each rule once and keeps what th
   assert.equal(files[path], before);
   await ensureColorRule(app, `#a882ff`);
   assert.ok(files[path].startsWith(before) && files[path].includes(`mmw-a882ff`));
-  // A file written by an older version, with the colour of a type, is kept as it is.
+  // A file written by an older version, with the colour of a type as three bare numbers (which Obsidian does not read as a colour), is kept
+  // except for that value, rewritten as a whole colour.
   files[path] = `.callout[data-callout="grist"] {\n  --callout-color: 10, 140, 100;\n}\n`;
   await ensureColorRule(app, `#336699`);
-  assert.ok(files[path].startsWith(`.callout[data-callout="grist"]`) && files[path].includes(`mmw-336699`));
+  assert.ok(files[path].startsWith(`.callout[data-callout="grist"] {\n  --callout-color: rgb(10, 140, 100);\n}`) && files[path].includes(`mmw-336699`));
   assert.deepEqual(await loadCalloutColors(app), { grist: `#0a8c64` });
+  // The repair also happens when the rule of the colour is already there.
+  files[path] = `${calloutColorRule(`#336699`).replace(`rgb(51, 102, 153)`, `51, 102, 153`)}`;
+  await ensureColorRule(app, `#336699`);
+  assert.ok(files[path].includes(`--callout-color: rgb(51, 102, 153);`));
   // The snippet is reported as enabled once it is in the list of Obsidian.
   files[`.obsidian/appearance.json`] = JSON.stringify({ enabledCssSnippets: [`callout-manager`, `bigorneau-callouts`] });
   assert.equal(await ensureColorRule(app, `#336699`), true);
   // A colour that is not `#rrggbb` writes nothing.
   assert.equal(await ensureColorRule(app, `red`), null);
+});
+
+test(`fixCalloutColorValues rewrites bare triplets as colours and leaves the rest alone`, () => {
+  const css = `a { --callout-color: 1,2 , 3; }\nb { --callout-color: rgb(4, 5, 6); }\nc { --callout-color: var(--color-red-rgb); }\nd { color: 7, 8, 9; }\ne{--callout-color:10, 11, 12}`;
+  assert.equal(fixCalloutColorValues(css), `a { --callout-color: rgb(1, 2, 3); }\nb { --callout-color: rgb(4, 5, 6); }\nc { --callout-color: var(--color-red-rgb); }\nd { color: 7, 8, 9; }\ne{--callout-color:rgb(10, 11, 12)}`);
+  assert.equal(fixCalloutColorValues(fixCalloutColorValues(css)), fixCalloutColorValues(css));
 });
