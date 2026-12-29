@@ -4,7 +4,7 @@
 // read last). The callout editor also writes into that snippet the rule of the colour chosen for one callout, so that Obsidian shows it too.
 // Only files of the vault are read and written; nothing is executed.
 import type { App } from "obsidian";
-import { CALLOUT_SNIPPET_HEADER, calloutColorRule, hasCalloutColorRule, parseCalloutColors } from "./export/callout-css";
+import { CALLOUT_SNIPPET_HEADER, calloutColorRule, fixCalloutColorValues, hasCalloutColorRule, parseCalloutColors } from "./export/callout-css";
 
 // Name (without `.css`) of the snippet written by the plugin, in the folder of the snippets of the vault.
 export const OWN_SNIPPET = `bigorneau-callouts`;
@@ -55,7 +55,8 @@ export async function loadCalloutColors(app: App): Promise<Record<string, string
 
 // Makes sure that the snippet of the plugin holds the rule that paints in `color` (`#rrggbb`) the callouts that carry the metadata of that colour
 // (`[!note|mmw-6bcb5f]`), and tells whether that snippet is enabled in Obsidian (the colour is seen in the notes only when it is). The rule is
-// added at the end of the file, which is created if needed; what the file already holds, rules of a type included, is never changed, and the
+// added at the end of the file, which is created if needed; what the file already holds, rules of a type included, is kept (only the colour
+// values written as three bare numbers by older versions are rewritten as `rgb(r, g, b)`, which is what Obsidian reads), and the
 // other snippets of the vault are never touched. Returns null when the colour is not valid, and nothing is written then.
 export async function ensureColorRule(app: App, color: string): Promise<boolean | null> {
   const rule = calloutColorRule(color);
@@ -64,11 +65,15 @@ export async function ensureColorRule(app: App, color: string): Promise<boolean 
   const folder = `${app.vault.configDir}/snippets`;
   const path = `${folder}/${OWN_SNIPPET}.css`;
   const exists = await adapter.exists(path);
-  const css = exists ? await adapter.read(path) : ``;
+  const read = exists ? await adapter.read(path) : ``;
+  // The colours written by older versions as three bare numbers are repaired; nothing else in the file is changed.
+  const css = fixCalloutColorValues(read);
   if (!hasCalloutColorRule(css, color)) {
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
     const head = css === `` ? CALLOUT_SNIPPET_HEADER : css.endsWith(`\n`) ? css : `${css}\n`;
     await adapter.write(path, `${head}\n${rule}`);
+  } else if (css !== read) {
+    await adapter.write(path, css);
   }
   return (await enabledSnippets(app)).includes(OWN_SNIPPET);
 }
