@@ -40,6 +40,11 @@ export function hasTotals(style: TableStyle): boolean {
   return style.totalRow !== undefined || style.totalCol !== undefined;
 }
 
+// Whether the cells of a table are written by the plugin: formulas, a row or a column of totals, or a format of numbers.
+export function isComputed(style: TableStyle): boolean {
+  return style.formulas !== undefined || hasTotals(style) || style.formats !== undefined;
+}
+
 // Cells of the grid that hold a total (written by this module): references like `B5`, the number of the row of data being the row index.
 function totalCells(grid: string[][], style: TableStyle): { col: number; row: number; text: string; bold: boolean }[] {
   const out: { col: number; row: number; text: string; bold: boolean }[] = [];
@@ -96,7 +101,7 @@ export function growGrid(data: string[][], totalRow: boolean, totalCol: boolean)
 // returned are the ones that were typed, not the ones of the totals.
 export function resolveTable(cells: string[][], style: TableStyle, opts: FormulaOptions): Evaluated {
   const generated = totalCells(cells, style);
-  const done = applyFormulas(injectTotals(cells, style), opts);
+  const done = applyFormulas(injectTotals(cells, style), { ...opts, formats: style.formats });
   const formulas = { ...done.formulas };
   const values = done.values.map((r) => [...r]);
   for (const g of generated) {

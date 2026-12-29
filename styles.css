@@ -3380,6 +3380,33 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   text-align: center;
 }
 
+/* Format of the numbers of a column, above its cells: the list, the separator of thousands and a typed unit, one under the other. */
+.mmw-tformat {
+  vertical-align: top;
+  font-size: var(--font-ui-smaller);
+  font-weight: 400;
+}
+
+.mmw-tformat-list,
+.mmw-tformat-unit {
+  display: block;
+  width: 100%;
+  min-width: 90px;
+}
+
+.mmw-tformat-unit {
+  margin-top: 2px;
+}
+
+.mmw-tformat-sep {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .mmw-tnumber {
   position: sticky;
   left: 0;
