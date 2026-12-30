@@ -5,8 +5,8 @@
 import { App, Modal, Setting } from "obsidian";
 import { currentLang, t } from "./i18n";
 import { Align, fitCells } from "./table-edit";
-import { CellColor, cellTextColor, cleanColors, GROUND_SWATCHES, TEXT_SWATCHES } from "./table-colors";
-import { cleanFormats, ColumnFormat, isValidUnit, reformatCell, separateThousands, unmarkCell } from "./table-format";
+import { CellColor, cellTextColor, cleanColors } from "./table-colors";
+import { cleanFormats, ColumnFormat, isValidUnit, reformatCell, separateThousands } from "./table-format";
 import { columnName } from "./table-formula";
 import type { TableStyle } from "./table-marker";
 import { planSort, SortDir, sortGrid } from "./table-sort";
@@ -110,10 +110,6 @@ export class TableModal extends Modal {
   private thousands: boolean;
   // Colours of the cells by `row,column`; the row and the column of totals are written `T`, so that they keep their colours when the size changes.
   private colors = new Map<string, CellColor>();
-  // Mode where a click selects cells instead of typing in them, cells selected and cell where the selection started.
-  private coloring = false;
-  private selected = new Set<string>();
-  private anchor: [number, number] = [0, 0];
   // Cell of the grid shown for each key.
   private boxes = new Map<string, HTMLElement>();
   private squares: HTMLElement[][] = [];
@@ -240,14 +236,6 @@ export class TableModal extends Modal {
     this.colsField = this.numberField(fields, t(`Colonnes`), this.maxCols, (v) => this.setSize(this.rows, v));
 
     contentEl.createEl(`h4`, { text: t(`Données du tableau`), cls: `mmw-tmodal-title` });
-    const toggleColors = contentEl.createEl(`button`, { cls: `mmw-tcolors-toggle`, text: t(`Couleurs et style`), attr: { type: `button`, "aria-pressed": `false` } });
-    toggleColors.addEventListener(`click`, () => {
-      this.coloring = !this.coloring;
-      this.selected.clear();
-      toggleColors.toggleClass(`mod-cta`, this.coloring);
-      toggleColors.setAttribute(`aria-pressed`, String(this.coloring));
-      this.renderData();
-    });
     this.dataBox = contentEl.createDiv({ cls: `mmw-tdatabox` });
     this.warning = contentEl.createDiv({ cls: `mmw-tmodal-warn` });
     contentEl.createDiv({ cls: `mmw-tmodal-hint`, text: t(`Choisissez la taille avec la grille ou les deux nombres, puis tapez les données dans le tableau : les colonnes portent des lettres et les lignes de données des numéros, comme dans un tableur. Une cellule qui commence par = est un calcul : =B1*C1 ou =SOMME(B1:B8). Les cellules se séparent par un point-virgule (=SOMME(B1;B3)) et les fonctions sont SOMME, MOYENNE, MIN, MAX, NB, NBVAL, ECARTYPE et VAR. La note reçoit les résultats et garde les formules, qui se retrouvent en rouvrant cette fenêtre. Une ligne de total ou une colonne de total applique une seule fonction à toute la ligne ou à toute la colonne, choisie dans la liste de sa première case ; la première colonne sert de libellé et n'est jamais additionnée. Les lignes et colonnes supplémentaires peuvent aussi s'ajouter plus tard avec les triangles au bord du tableau ou le clic droit.`) });
@@ -320,15 +308,14 @@ export class TableModal extends Modal {
     this.results = [];
     this.totalBoxes = new Map();
     this.boxes = new Map();
-    if (this.coloring) this.colorBar();
-    const table = this.dataBox.createDiv({ cls: `mmw-tscroll` }).createEl(`table`, { cls: this.coloring ? `mmw-tdata is-coloring` : `mmw-tdata` });
+    const table = this.dataBox.createDiv({ cls: `mmw-tscroll` }).createEl(`table`, { cls: `mmw-tdata` });
     const head = table.createEl(`thead`).createEl(`tr`);
     head.createEl(`th`);
     for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
       const th = head.createEl(`th`, { cls: `mmw-tletter` });
       // The columns of data can be sorted: one button for each direction, next to the letter.
       if (c < this.cols) this.sortButton(th, c, `asc`);
-      th.createSpan({ text: columnLetter(c), cls: `mmw-tpick` }).addEventListener(`click`, (e) => this.pickColumn(c, e.shiftKey));
+      th.createSpan({ text: columnLetter(c) });
       if (c < this.cols) this.sortButton(th, c, `desc`);
     }
     // Format of the numbers of each column, the column of totals included.
@@ -340,12 +327,12 @@ export class TableModal extends Modal {
     const body = table.createEl(`tbody`);
     for (let r = 0; r < this.rows; r++) {
       const line = body.createEl(`tr`);
-      line.createEl(`th`, { text: r === 0 ? t(`Titres`) : String(r), cls: `mmw-tnumber mmw-tpick` }).addEventListener(`click`, (e) => this.pickRow(r, e.shiftKey));
+      line.createEl(`th`, { text: r === 0 ? t(`Titres`) : String(r), cls: `mmw-tnumber` });
       const inputs: HTMLTextAreaElement[] = [];
       const results: HTMLElement[] = [];
       for (let c = 0; c < this.cols; c++) {
         const cell = line.createEl(`td`);
-        this.pickable(cell, r, c);
+        this.boxes.set(`${r},${c}`, cell);
         const input = cell.createEl(`textarea`, { cls: r === 0 ? `mmw-tdata-head` : ``, attr: { rows: `1`, spellcheck: `false` } });
         input.value = this.content[r]?.[c] ?? ``;
         results.push(cell.createDiv({ cls: `mmw-tresult` }));
@@ -375,7 +362,7 @@ export class TableModal extends Modal {
       // Column of totals: the list of functions on the row of titles, the results below.
       if (this.totalCol !== null) {
         const cell = line.createEl(`td`, { cls: `mmw-ttotal-cell` });
-        this.pickable(cell, r, this.cols);
+        this.boxes.set(`${r},${this.cols}`, cell);
         if (r === 0) this.totalList(cell, this.totalCol, (v) => (this.totalCol = v));
         else this.totalBoxes.set(`${r},${this.cols}`, cell.createDiv({ cls: `mmw-ttotal` }));
       }
@@ -385,10 +372,10 @@ export class TableModal extends Modal {
     // Row of totals: the list of functions in the first cell, the results in the others.
     if (this.totalRow !== null) {
       const line = body.createEl(`tr`);
-      line.createEl(`th`, { text: String(this.rows), cls: `mmw-tnumber mmw-tpick` }).addEventListener(`click`, (e) => this.pickRow(this.rows, e.shiftKey));
+      line.createEl(`th`, { text: String(this.rows), cls: `mmw-tnumber` });
       for (let c = 0; c < this.cols + (this.totalCol !== null ? 1 : 0); c++) {
         const cell = line.createEl(`td`, { cls: `mmw-ttotal-cell` });
-        this.pickable(cell, this.rows, c);
+        this.boxes.set(`${this.rows},${c}`, cell);
         if (c === 0) this.totalList(cell, this.totalRow, (v) => (this.totalRow = v));
         else this.totalBoxes.set(`${this.rows},${c}`, cell.createDiv({ cls: `mmw-ttotal` }));
       }
@@ -476,37 +463,7 @@ export class TableModal extends Modal {
     return out;
   }
 
-  // A cell of the grid that can be coloured: in the colour mode a click selects it, with Shift the rectangle up to it.
-  private pickable(box: HTMLElement, r: number, c: number): void {
-    this.boxes.set(`${r},${c}`, box);
-    box.addEventListener(`click`, (e) => {
-      if (!this.coloring) return;
-      e.preventDefault();
-      this.pick(r, c, r, c, e.shiftKey);
-    });
-  }
-
-  // Selects the rectangle from one cell to another, or from the cell where the selection started when `extend` is set.
-  private pick(r1: number, c1: number, r2: number, c2: number, extend: boolean): void {
-    if (!this.coloring) return;
-    if (!extend) this.anchor = [r1, c1];
-    const [ar, ac] = this.anchor;
-    this.selected.clear();
-    for (let r = Math.min(ar, r2); r <= Math.max(ar, r2); r++) {
-      for (let c = Math.min(ac, c2); c <= Math.max(ac, c2); c++) this.selected.add(`${r},${c}`);
-    }
-    this.paint();
-  }
-
-  private pickColumn(c: number, extend: boolean): void {
-    this.pick(0, c, this.rows - (this.totalRow !== null ? 0 : 1), c, extend);
-  }
-
-  private pickRow(r: number, extend: boolean): void {
-    this.pick(r, 0, r, this.cols - (this.totalCol !== null ? 0 : 1), extend);
-  }
-
-  // Shows the colours of the cells and the selection.
+  // Shows the colours of the cells.
   private paint(): void {
     for (const [at, box] of this.boxes) {
       const [r, c] = at.split(`,`).map(Number);
@@ -515,66 +472,7 @@ export class TableModal extends Modal {
       box.style.background = color?.b ?? ``;
       box.querySelectorAll<HTMLElement>(`textarea, .mmw-ttotal, .mmw-tresult`).forEach((el) => (el.style.color = text));
       box.querySelectorAll<HTMLElement>(`textarea`).forEach((el) => (el.style.background = color?.b ?? ``));
-      box.toggleClass(`mmw-tsel`, this.selected.has(at));
     }
-  }
-
-  // Gives a colour of ground or of text to the selected cells (undefined: takes it away).
-  private applyColor(part: `b` | `t`, value: string | undefined): void {
-    for (const at of this.selected) {
-      const [r, c] = at.split(`,`).map(Number);
-      const key = this.keyOf(r, c);
-      const next: CellColor = { ...this.colors.get(key), [part]: value };
-      if (next.b || next.t) this.colors.set(key, next);
-      else this.colors.delete(key);
-    }
-    this.paint();
-  }
-
-  // Puts in bold or in italic (the marks of Markdown) the selected cells that hold a typed text, or takes the mark away when they all have it.
-  private toggleMark(kind: `bold` | `italic`): void {
-    const cells: { r: number; c: number; bold: boolean; italic: boolean; inner: string }[] = [];
-    for (const at of this.selected) {
-      const [r, c] = at.split(`,`).map(Number);
-      const text = (this.content[r]?.[c] ?? ``).trim();
-      if (r >= this.rows || c >= this.cols || text === `` || text.startsWith(`=`)) continue;
-      const { mark, inner } = unmarkCell(text);
-      cells.push({ r, c, bold: mark.length >= 2, italic: mark.length === 1 || mark.length === 3, inner });
-    }
-    const all = cells.every((x) => x[kind]);
-    for (const x of cells) {
-      x[kind] = !all;
-      const mark = `*`.repeat((x.bold ? 2 : 0) + (x.italic ? 1 : 0));
-      this.content[x.r][x.c] = `${mark}${x.inner}${mark}`;
-      const input = this.inputs[x.r]?.[x.c];
-      if (input) input.value = this.content[x.r][x.c];
-    }
-    this.refreshResults();
-  }
-
-  // Buttons of the colour mode: colours of the ground, colours of the text, bold, italic and removal of the colours.
-  private colorBar(): void {
-    const bar = this.dataBox.createDiv({ cls: `mmw-tcolors` });
-    bar.createDiv({ cls: `mmw-tcolors-help`, text: t(`Cliquez une cellule, la lettre d'une colonne ou le numéro d'une ligne ; Maj + clic étend la sélection. Choisissez ensuite une couleur.`) });
-    const row = (name: string, part: `b` | `t`, swatches: string[]): void => {
-      const line = bar.createDiv({ cls: `mmw-tcolors-line` });
-      line.createSpan({ text: name, cls: `mmw-tcolors-name` });
-      for (const color of swatches) {
-        const button = line.createEl(`button`, { cls: `mmw-cswatch`, attr: { type: `button`, "aria-label": `${name} ${color}`, title: color } });
-        button.style.background = color;
-        button.addEventListener(`click`, () => this.applyColor(part, color));
-      }
-      const picker = line.createEl(`input`, { cls: `mmw-picker-hidden`, attr: { type: `color` } });
-      picker.addEventListener(`change`, () => this.applyColor(part, picker.value));
-      line.createEl(`button`, { text: `+`, cls: `mmw-tcolors-more`, attr: { type: `button`, "aria-label": t(`Plus de couleurs`), title: t(`Plus de couleurs`) } }).addEventListener(`click`, () => picker.click());
-      line.createEl(`button`, { text: t(`Aucune`), attr: { type: `button` } }).addEventListener(`click`, () => this.applyColor(part, undefined));
-    };
-    row(t(`Fond`), `b`, GROUND_SWATCHES);
-    row(t(`Texte`), `t`, TEXT_SWATCHES);
-    const marks = bar.createDiv({ cls: `mmw-tcolors-line` });
-    marks.createSpan({ text: t(`Style`), cls: `mmw-tcolors-name` });
-    marks.createEl(`button`, { text: t(`Gras`), attr: { type: `button` } }).addEventListener(`click`, () => this.toggleMark(`bold`));
-    marks.createEl(`button`, { text: t(`Italique`), attr: { type: `button` } }).addEventListener(`click`, () => this.toggleMark(`italic`));
   }
 
   // Small button above a column that sorts the rows of data by it.
@@ -599,7 +497,6 @@ export class TableModal extends Modal {
         return [r === `T` ? key : `${plan.mapRow(Number(r))},${c}`, color];
       })
     );
-    this.selected.clear();
     this.content = sorted;
     this.renderData();
   }

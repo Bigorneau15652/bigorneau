@@ -35,6 +35,7 @@ import { cellAtLine, MenuSpec, tableMenu } from "./table-menu";
 import { TableModal } from "./table-modal";
 import { figureCaptionExtension, tableNumberExtension } from "./figure-caption-widget";
 import { listMarkerWidgetExtension, paragraphMarkerHideExtension, tableMarkerHideExtension } from "./table-marker-hide";
+import { paintTable } from "./table-paint";
 import { diffChange, tableWidgetExtension } from "./table-widget";
 import { ExportPreviewView, VIEW_TYPE_EXPORT } from "./export-view";
 import { ConfirmModal, NameModal, ProfilePicker } from "./profile-modals";
@@ -516,11 +517,27 @@ export default class MindmapWritingPlugin extends Plugin {
       if (!span) return;
       const style = tableContext(info.text, span).style;
       for (const table of Array.from(el.querySelectorAll(`table`))) {
+        paintTable(table, style.colors);
         table.classList.toggle(`mmw-t-header`, style.header === true);
         table.classList.toggle(`mmw-t-stripes`, style.stripes === true);
         table.classList.toggle(`mmw-t-equal`, style.equal === true);
       }
     });
+    // The reading mode keeps the drawing of a table whose text does not change: when only the comment of a table changed (its colours),
+    // the page is drawn again.
+    const markers = new WeakMap<MarkdownView, string>();
+    const redraw = debounce(() => {
+      for (const leaf of this.app.workspace.getLeavesOfType(`markdown`)) {
+        const view = leaf.view;
+        if (!(view instanceof MarkdownView) || view.getMode() !== `preview`) continue;
+        const now = view.getViewData().split(`\n`).filter((line) => line.includes(`mmw-table`)).join(`\n`);
+        const before = markers.get(view);
+        markers.set(view, now);
+        if (before !== now && (before !== undefined || now !== ``)) view.previewMode.rerender(true);
+      }
+    }, 200);
+    this.registerEvent(this.app.workspace.on(`layout-change`, redraw));
+    this.registerEvent(this.app.workspace.on(`editor-change`, redraw));
     this.addCommand({
       id: `save-profile`,
       name: t(`Sauvegarder un profil`),
