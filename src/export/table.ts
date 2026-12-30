@@ -16,6 +16,11 @@ export const TABLE_GAP = 12;
 export const TABLE_PAD_TOP = 2;
 export const TABLE_PAD_BOTTOM = 2;
 const MIN_COLUMN = 18;
+// A table whose words and numbers do not fit in the text width gets closer columns, then smaller characters, down to this share of the size.
+const TIGHT_GAP = 6;
+const MIN_SCALE = 0.6;
+// Words are cut at ordinary spaces only: a non-breaking space (between the groups of thousands, before a unit) never cuts a number.
+const BREAKING_SPACES = /[ \t\r\n]+/;
 // Space between the edge of a filled table (dark header or striped rows) and its text, in points: a fill that stops exactly where the text
 // starts and ends touches the letters, and the last column has no reserve when its text is a little wider than measured.
 export const TABLE_EDGE_PAD = 4;
@@ -27,7 +32,7 @@ export interface TableOptions {
   // Prepare le texte d'une cellule (notes de bas de page, renvois, mise en forme).
   prepare(text: string): InlineText;
   // Compose le texte d'une cellule dans la largeur donnee, au fer a gauche.
-  typeset(text: InlineText, width: number, style: FontStyle): TypesetParagraph;
+  typeset(text: InlineText, width: number, style: FontStyle, size: number): TypesetParagraph;
 }
 
 export interface TableLayout {
@@ -66,34 +71,54 @@ export function equalWidths(natural: number[], min: number[], available: number)
 export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: TableOptions, tableId: number, style: TableStyle = {}): TableLayout {
   const cols = Math.max(1, ...rowsText.map((r) => r.length));
   const cells = rowsText.map((r, ri) => {
-    const out: { inline: InlineText; style: FontStyle }[] = [];
-    for (let c = 0; c < cols; c++) out.push({ inline: opts.prepare(r[c] ?? ``), style: ri === 0 ? `bold` : `regular` });
+    const out: { inline: InlineText; style: FontStyle; wide: FontStyle }[] = [];
+    // `wide` is the style that the text is measured with: bold when the cell holds bold text, which is larger.
+    for (let c = 0; c < cols; c++) {
+      const raw = r[c] ?? ``;
+      out.push({ inline: opts.prepare(raw), style: ri === 0 ? `bold` : `regular`, wide: ri === 0 || /\*\*|__/.test(raw) ? `bold` : `regular` });
+    }
     return out;
   });
-  // Largeurs naturelles et minimales de chaque colonne.
-  const natural: number[] = [];
-  const min: number[] = [];
-  for (let c = 0; c < cols; c++) {
-    let nat = 0;
-    let mn = MIN_COLUMN;
-    for (const row of cells) {
-      const plain = plainOf(row[c].inline.text);
-      nat = Math.max(nat, measureText(plain, opts.fontSize, row[c].style).width);
-      for (const w of plain.split(/\s+/)) if (w !== ``) mn = Math.max(mn, measureText(w, opts.fontSize, row[c].style).width);
+  // Natural and least width of each column, for a size of characters.
+  const measure = (size: number): { natural: number[]; min: number[] } => {
+    const natural: number[] = [];
+    const min: number[] = [];
+    for (let c = 0; c < cols; c++) {
+      let nat = 0;
+      let mn = MIN_COLUMN;
+      for (const row of cells) {
+        const plain = plainOf(row[c].inline.text);
+        nat = Math.max(nat, measureText(plain, size, row[c].wide).width);
+        for (const w of plain.split(BREAKING_SPACES)) if (w !== ``) mn = Math.max(mn, measureText(w, size, row[c].wide).width);
+      }
+      natural.push(Math.max(nat, mn));
+      min.push(mn);
     }
-    natural.push(Math.max(nat, mn));
-    min.push(mn);
-  }
+    return { natural, min };
+  };
   const pad = style.header || style.stripes || style.colors ? TABLE_EDGE_PAD : 0;
-  const available = opts.textWidth - TABLE_GAP * (cols - 1) - 2 * pad;
+  const room = (gap: number): number => opts.textWidth - gap * (cols - 1) - 2 * pad;
+  const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
+  let gap = TABLE_GAP;
+  let size = opts.fontSize;
+  let { natural, min } = measure(size);
+  if (sum(min) > room(gap)) {
+    gap = TIGHT_GAP;
+    // The margin of one hundredth keeps a number from being a hair wider than its column.
+    const scale = Math.max(MIN_SCALE, Math.min(1, (room(gap) / sum(min)) * 0.99));
+    size = opts.fontSize * scale;
+    ({ natural, min } = measure(size));
+  }
+  const leading = (opts.leading * size) / opts.fontSize;
+  const available = room(gap);
   const widths = style.equal ? equalWidths(natural, min, available) : columnWidths(natural, min, available);
-  const tableWidth = widths.reduce((a, b) => a + b, 0) + TABLE_GAP * (cols - 1) + 2 * pad;
+  const tableWidth = sum(widths) + gap * (cols - 1) + 2 * pad;
   const left = Math.max(0, (opts.textWidth - tableWidth) / 2);
   const xs: number[] = [];
   let x = pad;
   for (const w of widths) {
     xs.push(x);
-    x += w + TABLE_GAP;
+    x += w + gap;
   }
 
   const rows: Row[] = [];
@@ -104,15 +129,15 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
     for (let c = 0; c < cols; c++) {
       const color = style.colors?.[`${ri},${c}`]?.b;
       if (!color) continue;
-      const from = c === 0 ? 0 : xs[c] - TABLE_GAP / 2;
-      const to = c === cols - 1 ? tableWidth : xs[c] + widths[c] + TABLE_GAP / 2;
+      const from = c === 0 ? 0 : xs[c] - gap / 2;
+      const to = c === cols - 1 ? tableWidth : xs[c] + widths[c] + gap / 2;
       out.push({ x: from, width: to - from, color });
     }
     return out;
   };
   cells.forEach((row, ri) => {
     const fills = fillsOf(ri);
-    const composed = row.map((cell, c) => opts.typeset(cell.inline, widths[c], cell.style));
+    const composed = row.map((cell, c) => opts.typeset(cell.inline, widths[c], cell.style, size));
     const count = Math.max(1, ...composed.map((p) => p.lines.length));
     const start = rows.length;
     for (let k = 0; k < count; k++) {
@@ -138,8 +163,8 @@ export function layoutTable(rowsText: string[][], align: ColumnAlign[], opts: Ta
         text,
         x: left,
         width: tableWidth,
-        fontSize: opts.fontSize,
-        height: opts.leading + top + bottom,
+        fontSize: size,
+        height: leading + top + bottom,
         wordSpacing: 0,
         // Les lignes d'une meme rangee restent ensemble, et l'en-tete reste avec la premiere rangee.
         breakAfter: !last || ri === 0 ? INF_PENALTY : 0,

@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.53.1
+
+Fixed: in a wide table of the export (PDF, preview, print), numbers with separated thousands or a unit could overlap the next column, as well as bold text. A number is no longer cut at the space between its thousands or before its unit, bold text is measured as bold, and a table whose numbers do not fit in the width of the page gets closer columns, then smaller characters.
+
+Corrigé : dans un tableau large de l'export (PDF, aperçu, impression), des nombres avec milliers séparés ou avec une unité pouvaient chevaucher la colonne voisine, comme le texte en gras. Un nombre n'est plus coupé à l'espace entre ses milliers ou avant son unité, le gras est mesuré comme du gras ; un tableau dont les nombres ne tiennent pas dans la largeur de la page a des colonnes rapprochées, puis des caractères plus petits.
+
 ## 0.53.0
 
 New: colours in tables. In the window of the table, the button Colours and style selects cells by a click (a column by its letter, a row by its number, Shift + click to extend), then gives them a colour of ground or of text, among eight ready ones or any other, and puts them in bold or italic. On a coloured ground without a chosen text colour, the text is black or white, whichever reads best. The colours follow their rows and columns when they are moved or sorted and are drawn in the PDF, the preview, the print and the HTML page. They do not show in the note yet. Changed: Separate the thousands is now one box for the whole table and applies to every number; in a column without a format, a year from 1900 to 2099 and a number that starts with 0 stay as they are.
