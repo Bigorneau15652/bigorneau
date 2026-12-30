@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.54.0
+
+New: the colours of the cells show in the note, in live preview and in reading mode. New: in live preview, selecting cells with the mouse (dragging from one cell to another, or selecting text in a cell) shows a small bar with bold, italic, colour of the text and fill colour; a click on one of the two colour buttons opens the colours, and None takes the colour away. Changed: the button Colours and style of the window of the table is removed. The window still shows the colours and keeps them.
+
+Nouveau : les couleurs des cellules apparaissent dans la note, en aperçu en direct et en mode lecture. Nouveau : en aperçu en direct, sélectionner des cellules à la souris (en glissant d'une cellule à l'autre, ou en sélectionnant du texte dans une cellule) affiche une petite barre avec le gras, l'italique, la couleur du texte et la couleur de remplissage ; un clic sur l'un des deux boutons de couleur ouvre les couleurs, et Aucune retire la couleur. Changement : le bouton Couleurs et style de la fenêtre du tableau est retiré. La fenêtre continue d'afficher les couleurs et de les garder.
+
 ## 0.53.1
 
 Fixed: in a wide table of the export (PDF, preview, print), numbers with separated thousands or a unit could overlap the next column, as well as bold text. A number is no longer cut at the space between its thousands or before its unit, bold text is measured as bold, and a table whose numbers do not fit in the width of the page gets closer columns, then smaller characters.

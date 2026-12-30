@@ -3398,46 +3398,6 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
   margin-top: 2px;
 }
 
-/* Colour mode of the window of a table: buttons above the cells, which are selected by a click instead of being typed in. */
-.mmw-tcolors {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 6px 0;
-}
-
-.mmw-tcolors-help {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
-.mmw-tcolors-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.mmw-tcolors-name {
-  min-width: 48px;
-}
-
-.mmw-tdata.is-coloring td {
-  cursor: pointer;
-}
-
-.mmw-tdata.is-coloring textarea {
-  pointer-events: none;
-}
-
-.mmw-tdata.is-coloring .mmw-tpick {
-  cursor: pointer;
-}
-
-.mmw-tdata td.mmw-tsel {
-  outline: 2px solid var(--interactive-accent);
-  outline-offset: -1px;
-}
 
 .mmw-tnumber {
   position: sticky;
@@ -3532,4 +3492,63 @@ body.mmw-zen .workspace-tabs.mmw-zen-list-hidden {
 
 .mmw-tsort:hover {
   color: var(--text-normal);
+}
+
+/* Colours of cells painted in the note: the text inside follows the colour of its cell. */
+.mmw-t-ink * {
+  color: inherit;
+}
+
+/* Small bar above a selection of cells of a table. */
+.mmw-tbar {
+  position: fixed;
+  z-index: var(--layer-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+
+.mmw-tbar-line,
+.mmw-tbar-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.mmw-tbar-colors {
+  max-width: 260px;
+}
+
+.mmw-tbar-button {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 6px;
+}
+
+.mmw-tbar-bold {
+  font-weight: 700;
+}
+
+.mmw-tbar-italic {
+  font-style: italic;
+}
+
+.mmw-tbar-text {
+  border-bottom: 4px solid #c00000;
+  font-weight: 700;
+}
+
+.mmw-tbar-bucket {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--text-muted);
+  border-radius: 50%;
+  background: #fff2a8;
 }

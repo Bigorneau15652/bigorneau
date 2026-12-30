@@ -6,8 +6,11 @@ import { Extension } from "@codemirror/state";
 import { EditorView, ViewPlugin, ViewUpdate } from "@codemirror/view";
 import { record } from "./diagnostics";
 import { currentLang } from "./i18n";
+import { openTableBar, TableBar } from "./table-bar";
+import { CellRect, rectOf, styleCells } from "./table-cells";
 import { appendColumn, appendRow, findTable, tableContext } from "./table-edit";
 import { MenuSpec, tableMenu } from "./table-menu";
+import { paintTable } from "./table-paint";
 import { looksLikeSpreadsheet, pasteIntoTable } from "./table-paste";
 
 export interface TableWidgetHost {
@@ -35,6 +38,8 @@ export function diffChange(oldText: string, newText: string): { from: number; to
 class TableWidgets {
   private scheduled = false;
   private observer: MutationObserver;
+  // Small bar of a selection of cells, when it is shown.
+  private bar: TableBar | null = null;
 
   constructor(private view: EditorView, private host: TableWidgetHost) {
     this.observer = new MutationObserver(() => this.schedule());
@@ -47,6 +52,7 @@ class TableWidgets {
   }
 
   destroy(): void {
+    this.bar?.close();
     this.observer.disconnect();
   }
 
@@ -97,11 +103,40 @@ class TableWidgets {
       host.classList.toggle(`mmw-t-header`, style.header === true);
       host.classList.toggle(`mmw-t-stripes`, style.stripes === true);
       host.classList.toggle(`mmw-t-equal`, style.equal === true);
+      paintTable(table, style.colors);
       if (host.dataset.mmwBound !== `1`) {
         host.dataset.mmwBound = `1`;
         this.bind(host, table);
       }
     }
+  }
+
+  // Row and column of the cell of this table that holds the element, or null.
+  private cellOf(host: HTMLElement, el: Element | null): { row: number; col: number } | null {
+    const cell = el?.closest(`td, th`) as HTMLTableCellElement | null;
+    const row = cell?.closest(`tr`) as HTMLTableRowElement | null;
+    return cell && row && host.contains(cell) ? { row: row.rowIndex, col: cell.cellIndex } : null;
+  }
+
+  // Shows the small bar for the cells of the table that starts at `from`; the bar stays open after an action.
+  private showBar(host: HTMLElement, from: number, rect: CellRect): void {
+    const rows = host.querySelector(`table`)?.rows;
+    const a = rows?.[rect.row1]?.cells[rect.col1]?.getBoundingClientRect();
+    const b = rows?.[rect.row2]?.cells[rect.col2]?.getBoundingClientRect();
+    if (!a || !b) return;
+    this.bar?.close();
+    let at = from;
+    this.bar = openTableBar(
+      host.ownerDocument,
+      { x: (a.left + b.right) / 2, top: a.top, bottom: b.bottom },
+      (action) => {
+        const done = styleCells(this.view.state.doc.toString(), at, rect, action);
+        if (!done) return;
+        at = done.from;
+        this.applyText(done.text);
+      },
+      () => (this.bar = null)
+    );
   }
 
   private bind(host: HTMLElement, table: HTMLTableElement): void {
@@ -146,6 +181,30 @@ class TableWidgets {
       if (next !== null) this.applyText(next);
     });
     host.addEventListener(`mouseenter`, place);
+    // Cells selected with the mouse (from one cell to another, or text selected in a cell): the small bar is shown.
+    host.addEventListener(
+      `pointerdown`,
+      (e) => {
+        if (e.button !== 0) return;
+        const first = this.cellOf(host, e.target as Element | null);
+        if (!first) return;
+        const doc = host.ownerDocument;
+        const release = (up: PointerEvent): void => {
+          doc.removeEventListener(`pointerup`, release, true);
+          const last = this.cellOf(host, doc.elementFromPoint(up.clientX, up.clientY));
+          if (!last) return;
+          const several = first.row !== last.row || first.col !== last.col;
+          // A short delay: the selection of text is complete only after the release.
+          window.setTimeout(() => {
+            if (!several && (doc.getSelection()?.toString().trim() ?? ``) === ``) return;
+            const c = current();
+            if (c) this.showBar(host, c.span.from, rectOf(first, last));
+          }, 30);
+        };
+        doc.addEventListener(`pointerup`, release, true);
+      },
+      true
+    );
     host.addEventListener(
       `contextmenu`,
       (e) => {
