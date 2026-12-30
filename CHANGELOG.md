@@ -3,6 +3,12 @@
 Each version has a short description in English, then in French. The text of a version is copied onto its release page on GitHub.
 Chaque version a une courte description en anglais, puis en français. Le texte d'une version est recopié sur la page de sa release GitHub.
 
+## 0.54.1
+
+Fixed: the small bar of a table now shows for one cell alone, even empty: double click in it, or drag a little inside it. A simple click still only places the cursor.
+
+Corrigé : la petite barre d'un tableau apparaît maintenant pour une seule cellule, même vide : double-cliquez dedans, ou faites un petit glissement à l'intérieur. Un simple clic sert toujours seulement à placer le curseur.
+
 ## 0.54.0
 
 New: the colours of the cells show in the note, in live preview and in reading mode. New: in live preview, selecting cells with the mouse (dragging from one cell to another, or selecting text in a cell) shows a small bar with bold, italic, colour of the text and fill colour; a click on one of the two colour buttons opens the colours, and None takes the colour away. Changed: the button Colours and style of the window of the table is removed. The window still shows the colours and keeps them.

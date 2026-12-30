@@ -35,6 +35,9 @@ export function diffChange(oldText: string, newText: string): { from: number; to
   return { from: start, to: endOld, insert: newText.slice(start, endNew) };
 }
 
+// Movement of the pointer, in pixels, from which a press and release inside one cell counts as a selection of that cell.
+const DRAG_PIXELS = 5;
+
 class TableWidgets {
   private scheduled = false;
   private observer: MutationObserver;
@@ -181,7 +184,8 @@ class TableWidgets {
       if (next !== null) this.applyText(next);
     });
     host.addEventListener(`mouseenter`, place);
-    // Cells selected with the mouse (from one cell to another, or text selected in a cell): the small bar is shown.
+    // Cells selected with the mouse show the small bar: from one cell to another, or one cell alone, empty or not, by a small drag inside it,
+    // a selection of its text or a double click. A simple click only places the cursor.
     host.addEventListener(
       `pointerdown`,
       (e) => {
@@ -195,13 +199,23 @@ class TableWidgets {
           if (!last) return;
           const several = first.row !== last.row || first.col !== last.col;
           // A short delay: the selection of text is complete only after the release.
+          const dragged = Math.hypot(up.clientX - e.clientX, up.clientY - e.clientY) >= DRAG_PIXELS;
           window.setTimeout(() => {
-            if (!several && (doc.getSelection()?.toString().trim() ?? ``) === ``) return;
+            if (!several && !dragged && (doc.getSelection()?.toString().trim() ?? ``) === ``) return;
             const c = current();
             if (c) this.showBar(host, c.span.from, rectOf(first, last));
           }, 30);
         };
         doc.addEventListener(`pointerup`, release, true);
+      },
+      true
+    );
+    host.addEventListener(
+      `dblclick`,
+      (e) => {
+        const cell = this.cellOf(host, e.target as Element | null);
+        const c = cell ? current() : null;
+        if (cell && c) window.setTimeout(() => this.showBar(host, c.span.from, rectOf(cell, cell)), 30);
       },
       true
     );
